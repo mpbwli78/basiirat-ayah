@@ -6,13 +6,7 @@
   <meta name="theme-color" content="#070b14" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <title>بصيرة آية Pro v3.1 — الاستوديو الآلي المتكامل</title>
-  <link rel="manifest" href="manifest.json" />
-  <link rel="icon" type="image/png" href="icon-192.png" />
-  <link rel="apple-touch-icon" href="icon-192.png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <title>بصيرة آية Pro v3.1 — تشغيل فوري</title>
   <style>
     :root {
       --bg: #060a12;
@@ -22,14 +16,14 @@
       --gold-soft: rgba(234, 179, 8, 0.15);
       --text: #f8fafc;
       --muted: #94a3b8;
-      --border: rgba(255, 255, 255, 0.1);
+      --border: rgba(255, 255, 255, 0.12);
       --green: #10b981;
       --red: #ef4444;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
       margin: 0;
-      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
       background: var(--bg);
       color: var(--text);
       padding: 12px 12px 50px;
@@ -92,12 +86,11 @@
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 10px 12px;
-      font-family: 'Cairo', sans-serif;
+      font-family: inherit;
       font-size: 14px;
       margin-bottom: 10px;
       outline: none;
     }
-    select:focus, input:focus, textarea:focus { border-color: var(--gold); }
     textarea { min-height: 78px; resize: vertical; line-height: 1.7; }
     .row-3 { display: grid; grid-template-columns: 2.2fr 1fr 1fr; gap: 8px; }
     .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -106,149 +99,33 @@
       border: none;
       border-radius: 13px;
       padding: 11px 13px;
-      font-family: 'Cairo', sans-serif;
+      font-family: inherit;
       font-size: 13.5px;
       font-weight: 800;
       cursor: pointer;
       display: flex; align-items: center; justify-content: center; gap: 6px;
-      transition: transform 0.1s ease, opacity 0.2s;
     }
-    .btn:active { transform: scale(0.98); }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-gold { background: linear-gradient(135deg, #f59e0b, #eab308); color: #090d16; }
     .btn-green { background: linear-gradient(135deg, #10b981, #059669); color: #ffffff; font-size: 15px; padding: 14px; }
     .btn-red { background: linear-gradient(135deg, #ef4444, #dc2626); color: #ffffff; }
-    .btn-outline {
-      background: var(--card-2);
-      color: var(--text);
-      border: 1px solid var(--border);
-      font-size: 12px;
-      padding: 9px 10px;
-    }
-    .themes {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 7px;
-      margin-bottom: 10px;
-    }
-    .theme-btn {
-      border: 2px solid transparent;
-      border-radius: 11px;
-      height: 40px;
-      cursor: pointer;
-      color: #fff;
-      font-family: 'Cairo', sans-serif;
-      font-size: 11px;
-      font-weight: 700;
-    }
-    .theme-btn.active { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(234,179,8,0.3); }
-    .status {
-      margin-top: 8px;
-      padding: 9px 11px;
-      border-radius: 11px;
-      font-size: 12.5px;
-      background: rgba(255,255,255,0.04);
-      color: var(--muted);
-      display: none;
-    }
+    .btn-outline { background: var(--card-2); color: var(--text); border: 1px solid var(--border); font-size: 12px; padding: 9px 10px; }
+    .themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-bottom: 10px; }
+    .theme-btn { border: 2px solid transparent; border-radius: 11px; height: 40px; cursor: pointer; color: #fff; font-family: inherit; font-size: 11px; font-weight: 700; }
+    .theme-btn.active { border-color: var(--gold); }
+    .status { margin-top: 8px; padding: 9px 11px; border-radius: 11px; font-size: 12.5px; background: rgba(255,255,255,0.04); color: var(--muted); display: none; }
     .status.show { display: block; }
     .status.ok { background: rgba(16,185,129,0.14); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.3); }
     .status.err { background: rgba(239,68,68,0.14); color: #fca5a5; border: 1px solid rgba(239,68,68,0.3); }
-    .preview-wrap {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 10px;
-    }
-    canvas {
-      width: 100%;
-      max-width: 265px;
-      aspect-ratio: 9 / 16;
-      border-radius: 16px;
-      border: 1px solid rgba(234,179,8,0.42);
-      background: #050811;
-      box-shadow: 0 12px 30px rgba(0,0,0,0.55);
-    }
-    .progress-bar {
-      width: 100%;
-      height: 8px;
-      background: #0a1020;
-      border-radius: 999px;
-      overflow: hidden;
-      margin-top: 10px;
-      display: none;
-    }
-    .progress-fill {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, #eab308, #10b981);
-      transition: width 0.2s;
-    }
-    .switch-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      background: #080e1c;
-      padding: 9px 12px;
-      border-radius: 11px;
-      border: 1px solid var(--border);
-      margin-bottom: 9px;
-      font-size: 12.5px;
-    }
-    .switch-row input[type="checkbox"] {
-      width: 18px; height: 18px; margin: 0; accent-color: var(--gold);
-    }
-    .slider-box {
-      background: #080e1c;
-      padding: 9px 12px;
-      border-radius: 11px;
-      border: 1px solid var(--border);
-      margin-bottom: 9px;
-    }
-    .slider-head {
-      display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 4px;
-    }
+    .preview-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    canvas { width: 100%; max-width: 265px; aspect-ratio: 9 / 16; border-radius: 16px; border: 1px solid rgba(234,179,8,0.42); background: #050811; }
+    .progress-bar { width: 100%; height: 8px; background: #0a1020; border-radius: 999px; overflow: hidden; margin-top: 10px; display: none; }
+    .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #eab308, #10b981); transition: width 0.2s; }
+    .switch-row { display: flex; align-items: center; justify-content: space-between; background: #080e1c; padding: 9px 12px; border-radius: 11px; border: 1px solid var(--border); margin-bottom: 9px; font-size: 12.5px; }
+    .slider-box { background: #080e1c; padding: 9px 12px; border-radius: 11px; border: 1px solid var(--border); margin-bottom: 9px; }
+    .slider-head { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
     input[type="range"] { width: 100%; accent-color: var(--gold); margin: 0; }
-    .seo-box {
-      background: #080e1c;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 10px;
-      font-size: 12px;
-      color: #cbd5e1;
-      white-space: pre-wrap;
-      margin-bottom: 10px;
-      max-height: 150px;
-      overflow-y: auto;
-    }
-    .queue-list {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      margin-top: 8px;
-      max-height: 170px;
-      overflow-y: auto;
-    }
-    .queue-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      background: #080e1c;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 8px 10px;
-      font-size: 12.5px;
-      cursor: pointer;
-    }
-    .queue-item:hover { border-color: var(--gold); }
-    .rec-pulse {
-      animation: pulseRec 1s infinite;
-    }
-    @keyframes pulseRec {
-      0% { opacity: 1; }
-      50% { opacity: 0.55; }
-      100% { opacity: 1; }
-    }
+    .seo-box { background: #080e1c; border: 1px solid var(--border); border-radius: 12px; padding: 10px; font-size: 12px; color: #cbd5e1; white-space: pre-wrap; margin-bottom: 10px; max-height: 150px; overflow-y: auto; }
   </style>
 </head>
 <body>
@@ -258,46 +135,15 @@
         <div class="logo">۞</div>
         <div>
           <h1>بصيرة آية Pro</h1>
-          <p>نص متزامن + خلفية متحركة + مغير صوت</p>
+          <p>تشغيل فوري بدون انتظار خطوط خارجية</p>
         </div>
       </div>
-      <div style="display:flex; align-items:center; gap:6px;">
-        <button type="button" id="installPwaBtn" class="btn btn-gold" style="display:none; width:auto; padding:5px 10px; font-size:11.5px;">📲 تثبيت التطبيق</button>
-        <span class="badge">v3.1</span>
-      </div>
+      <span class="badge">فوري</span>
     </header>
 
     <div class="card">
       <div class="step-title">
-        <div class="step-left"><span class="step-num">★</span> البصائر الجاهزة والاستيراد السريع</div>
-        <button type="button" class="btn btn-outline" id="toggleImportBtn" style="width:auto; padding:5px 10px;">📥 استيراد دفعة</button>
-      </div>
-
-      <select id="presetSelect">
-        <option value="">-- اختر من مكتبة البصائر الجاهزة أو اختر آيتك بالأسفل --</option>
-        <option value="40|44|44|حين تضيق بك السبل.. تذكّر هذه الآية ✨|حين تعجز حيلتك وتضيق بك السبل، سَلِّم أمرك كله إلى الله؛ فهو يرى تفاصيل ألمك، ويدبّر لك ما لا يخطر ببالك.">1. غافر (44): وأفوض أمري إلى الله</option>
-        <option value="94|5|6|بشارة إلهية لكل قلب مثقل بالهموم 🌿|العسر واحد مهما اشتد، واليسر مضاعف مرتين؛ ما أغلقت الحياة باباً إلا فتح الله لك بلطفه أبواباً من الفرج.">2. الشرح (5-6): فإن مع العسر يسرا</option>
-        <option value="65|2|3|مخرج من حيث لا تحتسب 🤍|التقوى والتوكل هما مفتاح الفرج؛ من صدق مع الله في توكله كفاه ما أهمّه ورزقه من أبواب لم تخطر على باله.">3. الطلاق (2-3): ومن يتق الله يجعل له مخرجاً</option>
-        <option value="2|286|286|رسالة طمأنينة لقلبك المتعب ✨|لم يبتلك الله ليعجزك، بل علم سبحانه أن في قلبك قوةً تحتمل هذا البلاء، وأن بعد الصبر جبراً يليق برحمته.">4. البقرة (286): لا يكلف الله نفساً إلا وسعها</option>
-        <option value="93|3|5|ربك ما تركك وما نساك 🌙|تأخر الإجابة ليس حرماناً؛ بل هو إعدادٌ لعطاءٍ عظيم يدهشك حتى ترضى وتنسى مرارة الانتظار.">5. الضحى (3-5): ما ودعك ربك وما قلى</option>
-        <option value="39|53|53|لا تقنط مهما عظمت ذنوبك 🤍|باب التوبة مفتوح ما دامت الروح في الجسد؛ مهما بلغت الذنوب فإن رحمة الله أوسع ومغفرته أعظم.">6. الزمر (53): لا تقنطوا من رحمة الله</option>
-        <option value="13|28|28|سر السكينة الحقيقية للقلب 🌿|لن تجد راحة القلب في كثرة المتاع؛ السكينة الحقيقية تُسكب في روحك حين يطمئن قلبك بذكر الله.">7. الرعد (28): ألا بذكر الله تطمئن القلوب</option>
-        <option value="2|152|152|شرف عظيم يغفل عنه الكثيرون ✨|يكفيك فخراً وطمأنينة أنك إذا ذكرت الله في خلوتك ذكرك الله في ملأ خير منه وتولاك برعايته.">8. البقرة (152): فاذكروني أذكركم</option>
-        <option value="20|46|46|معية الله تبدد كل خوف 🌙|لا تخف من صعوبة الطريق ولا من قلة الحيلة؛ فمن كان الله معه يسمع ويرى فلن يضيع أبداً.">9. طه (46): لا تخافا إنني معكما أسمع وأرى</option>
-        <option value="3|173|173|الكلمة التي قلبت الموازين 🤍|حين تفوض أمرك إلى الوكيل الحق، يتحول الخوف إلى ثبات، ويبدّل الله المحنة إلى منحة وعافية.">10. آل عمران (173): حسبنا الله ونعم الوكيل</option>
-      </select>
-
-      <div id="batchImportBox" style="display:none; margin-top:8px;">
-        <label>الصق قائمة البصائر (سطر لكل حلقة بصيغة: رقم_السورة|من_آية|إلى_آية|العنوان|البصيرة)</label>
-        <textarea id="batchInput" placeholder="مثال:&#10;40|44|44|حين تضيق بك السبل ✨|سلم أمرك لله فهو يدبر لك ما لا يخطر ببالك.&#10;94|5|6|بشارة لكل مهموم 🌿|بعد كل عسر يسران من الله."></textarea>
-        <button type="button" class="btn btn-gold" id="parseBatchBtn">⚡ حفظ القائمة في مهام اليوم</button>
-        <div id="queueContainer" class="queue-list"></div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="step-title">
-        <div class="step-left"><span class="step-num">1</span> الآية والقارئ (تحديث تلقائي)</div>
+        <div class="step-left"><span class="step-num">1</span> الآية والقارئ</div>
       </div>
       <div class="row-3">
         <div>
@@ -314,16 +160,13 @@
         </div>
       </div>
 
-      <label>القارئ (قراء مختارون لتقليل مطالبات Content ID)</label>
+      <label>القارئ</label>
       <select id="reciterSelect">
-        <option value="Ghamadi_40kbps">سعد الغامدي (هادئ — قليل المطالبات)</option>
-        <option value="Abu_Bakr_Ash-Shaatree_128kbps">أبو بكر الشاطري (خاشع — قليل المطالبات)</option>
-        <option value="Abdullah_Basfar_192kbps">عبد الله بصفر (واضح — قليل المطالبات)</option>
-        <option value="Hani_Rifai_192kbps">هاني الرفاعي (مؤثر — قليل المطالبات)</option>
-        <option value="Nasser_Alqatami_128kbps">ناصر القطامي</option>
-        <option value="Husary_128kbps">محمود خليل الحصري (مرتل)</option>
-        <option value="Minshawy_Murattal_128kbps">محمد صديق المنشاوي (مرتل)</option>
-        <option value="MaherAlMuaiqly128kbps">ماهر المعيقلي</option>
+        <option value="Ghamadi_40kbps">سعد الغامدي</option>
+        <option value="Abu_Bakr_Ash-Shaatree_128kbps">أبو بكر الشاطري</option>
+        <option value="Abdullah_Basfar_192kbps">عبد الله بصفر</option>
+        <option value="Hani_Rifai_192kbps">هاني الرفاعي</option>
+        <option value="Husary_128kbps">محمود خليل الحصري</option>
         <option value="Alafasy_128kbps">مشاري راشد العفاسي</option>
       </select>
 
@@ -351,22 +194,21 @@
       <textarea id="insightText">حين تعجز حيلتك وتضيق بك السبل، سَلِّم أمرك كله إلى الله؛ فهو يرى تفاصيل ألمك، ويدبّر لك ما لا يخطر ببالك.</textarea>
 
       <div style="background:#080e1c; border:1px solid rgba(234,179,8,0.25); border-radius:14px; padding:11px; margin-top:4px;">
-        <label style="color:var(--gold); margin-bottom:7px;">🎙️ إضافة صوت البصيرة بعد التلاوة (اختياري — يعزز أصالة المحتوى):</label>
-
+        <label style="color:var(--gold); margin-bottom:7px;">🎙️ صوت البصيرة بعد التلاوة:</label>
         <div class="row-2" style="margin-bottom:8px;">
           <button type="button" class="btn btn-outline" id="recordInsightBtn">🎙️ تسجيل بصوتي الآن</button>
           <label class="btn btn-outline" style="margin:0; cursor:pointer;">
-            📂 رفع ملف صوتي للبصيرة
+            📂 رفع ملف صوتي
             <input type="file" id="insightAudioFile" accept="audio/*" style="display:none;" />
           </label>
         </div>
 
-        <label>مُغيّر الصوت (لإخفاء بصمة صوتك وجعله إذاعياً وقوراً):</label>
+        <label>مُغيّر الصوت:</label>
         <select id="voiceEffectSelect" style="margin-bottom:8px;">
-          <option value="deep">صوت عميق ووقور (يُخفي الهوية — موصى به)</option>
-          <option value="radio">صوت إذاعي دافئ (تعديل متوسط وفخم)</option>
+          <option value="deep">صوت عميق ووقور</option>
+          <option value="radio">صوت إذاعي دافئ</option>
           <option value="soft">صوت ناعم مرتفع قليلاً</option>
-          <option value="natural">صوتي الطبيعي كما هو (بدون تغيير)</option>
+          <option value="natural">صوتي الطبيعي كما هو</option>
         </select>
 
         <div id="insightAudioControls" style="display:none;">
@@ -379,17 +221,11 @@
 
     <div class="card">
       <div class="step-title">
-        <div class="step-left"><span class="step-num">3</span> تحريك النص والخلفية المتحركة</div>
+        <div class="step-left"><span class="step-num">3</span> المظهر والتوليد</div>
+        <button type="button" class="btn btn-outline" id="testAnimBtn" style="width:auto; padding:5px 10px;">▶ معاينة الحركة</button>
       </div>
 
-      <label>حركة النص المتزامنة مع نطق القارئ والمعلق</label>
-      <select id="textAnimSelect">
-        <option value="karaoke">تتبع الكلمات المتدرج (تضيء الكلمات بالذهبي مع النطق)</option>
-        <option value="lines">ظهور السطور التدريجي مع تقدم القراءة</option>
-        <option value="static">ثابت كلاسيكي (إضاءة القسم النشط فقط)</option>
-      </select>
-
-      <label>لون الخلفية المتحركة</label>
+      <label>لون الخلفية</label>
       <div class="themes">
         <button type="button" class="theme-btn active" data-theme="night" style="background:linear-gradient(180deg,#0f172a,#1e3a8a);">ليل هادئ</button>
         <button type="button" class="theme-btn" data-theme="emerald" style="background:linear-gradient(180deg,#042f2e,#065f46);">زمردي</button>
@@ -397,45 +233,23 @@
         <button type="button" class="theme-btn" data-theme="desert" style="background:linear-gradient(180deg,#1c1917,#78350f);">ذهبي داكن</button>
       </div>
 
-      <label>نمط حركة الخلفية</label>
-      <select id="bgMotionSelect">
-        <option value="rays">أشعة نور سماوية متحركة + ذرات ضوء ذهبية</option>
-        <option value="aurora">تموج لوني هادئ يتنفس مع التلاوة</option>
-        <option value="calm">ذرات ضوء بطيئة فقط</option>
-      </select>
-
-      <div class="row-2" style="margin-bottom:9px;">
-        <label class="btn btn-outline" style="margin:0; cursor:pointer;">
-          🎞️ خلفية فيديو (MP4) أو صورة
-          <input type="file" id="bgMediaInput" accept="video/*,image/*" style="display:none;" />
-        </label>
-        <button type="button" class="btn btn-outline" id="clearBgBtn">↺ الخلفية المدمجة</button>
-      </div>
-
       <div class="row-2">
         <div class="slider-box">
-          <div class="slider-head"><span>حجم خط الآية</span><span id="ayahSizeVal">54</span></div>
-          <input type="range" id="ayahSizeSlider" min="34" max="72" value="54" />
+          <div class="slider-head"><span>حجم خط الآية</span><span id="ayahSizeVal">52</span></div>
+          <input type="range" id="ayahSizeSlider" min="34" max="70" value="52" />
         </div>
         <div class="slider-box">
-          <div class="slider-head"><span>حجم خط البصيرة</span><span id="insightSizeVal">40</span></div>
-          <input type="range" id="insightSizeSlider" min="28" max="54" value="40" />
+          <div class="slider-head"><span>حجم خط البصيرة</span><span id="insightSizeVal">38</span></div>
+          <input type="range" id="insightSizeSlider" min="28" max="52" value="38" />
         </div>
       </div>
 
-      <label>توقيع القناة أسفل البطاقة</label>
+      <label>توقيع القناة</label>
       <input type="text" id="brandFooterInput" value="۞  بَصِيرَةُ آيَة  ۞" />
 
       <div class="switch-row">
-        <span>إظهار موجة صوتية تتفاعل حياً مع التلاوة والتعليق</span>
+        <span>إظهار موجة صوتية حية</span>
         <input type="checkbox" id="waveToggle" checked />
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="step-title">
-        <div class="step-left"><span class="step-num">4</span> المعاينة والتوليد وبيانات النشر</div>
-        <button type="button" class="btn btn-outline" id="testAnimBtn" style="width:auto; padding:5px 10px;">▶ معاينة الحركة</button>
       </div>
 
       <div class="preview-wrap">
@@ -444,16 +258,16 @@
       </div>
 
       <div style="margin-top:12px;">
-        <button type="button" class="btn btn-green" id="renderBtn">🎬 توليد وتحميل الفيديو جاهزاً للنشر</button>
+        <button type="button" class="btn btn-green" id="renderBtn">🎬 توليد وتحميل الفيديو</button>
       </div>
       <div class="progress-bar" id="progressBar"><div class="progress-fill" id="progressFill"></div></div>
       <div id="renderStatus" class="status"></div>
 
       <div style="margin-top:14px;">
-        <label>بيانات النشر ليوتيوب شورتس (تتحدث تلقائياً):</label>
+        <label>بيانات النشر ليوتيوب شورتس:</label>
         <div class="seo-box" id="seoPreview"></div>
         <div class="row-2">
-          <button type="button" class="btn btn-outline" id="copyTitleBtn">📋 نسخ العنوان فقط</button>
+          <button type="button" class="btn btn-outline" id="copyTitleBtn">📋 نسخ العنوان</button>
           <button type="button" class="btn btn-gold" id="copyDescBtn">📋 نسخ الوصف والوسوم</button>
         </div>
         <div id="copyStatus" class="status"></div>
@@ -485,25 +299,15 @@
     };
 
     let currentTheme = 'night';
-    let customBgImg = null;
-    let customBgVideo = null;
     let ayahAudioUrl = null;
     let rawInsightBlob = null;
     let processedInsightUrl = null;
-    let currentTitleHook = 'حين تضيق بك السبل.. تذكّر هذه الآية ✨';
     let mediaRecorder = null;
     let recordedChunks = [];
     let isRecording = false;
     let previewAnimId = null;
 
     const $ = id => document.getElementById(id);
-    const presetSelect = $('presetSelect');
-    const toggleImportBtn = $('toggleImportBtn');
-    const batchImportBox = $('batchImportBox');
-    const batchInput = $('batchInput');
-    const parseBatchBtn = $('parseBatchBtn');
-    const queueContainer = $('queueContainer');
-
     const surahSelect = $('surahSelect');
     const ayahFrom = $('ayahFrom');
     const ayahTo = $('ayahTo');
@@ -524,10 +328,6 @@
     const clearInsightAudioBtn = $('clearInsightAudioBtn');
     const recStatus = $('recStatus');
 
-    const textAnimSelect = $('textAnimSelect');
-    const bgMotionSelect = $('bgMotionSelect');
-    const bgMediaInput = $('bgMediaInput');
-    const clearBgBtn = $('clearBgBtn');
     const ayahSizeSlider = $('ayahSizeSlider');
     const insightSizeSlider = $('insightSizeSlider');
     const ayahSizeVal = $('ayahSizeVal');
@@ -556,40 +356,6 @@
       surahSelect.appendChild(opt);
     });
 
-    function loadPrefs() {
-      try {
-        const saved = JSON.parse(localStorage.getItem('basiirat_prefs_v3') || '{}');
-        if (saved.reciter) reciterSelect.value = saved.reciter;
-        if (saved.theme) {
-          currentTheme = saved.theme;
-          document.querySelectorAll('.theme-btn').forEach(b => b.classList.toggle('active', b.dataset.theme === currentTheme));
-        }
-        if (saved.textAnim) textAnimSelect.value = saved.textAnim;
-        if (saved.bgMotion) bgMotionSelect.value = saved.bgMotion;
-        if (saved.ayahSize) { ayahSizeSlider.value = saved.ayahSize; ayahSizeVal.textContent = saved.ayahSize; }
-        if (saved.insightSize) { insightSizeSlider.value = saved.insightSize; insightSizeVal.textContent = saved.insightSize; }
-        if (saved.footer) brandFooterInput.value = saved.footer;
-        if (saved.voiceEffect) voiceEffectSelect.value = saved.voiceEffect;
-      } catch (e) {}
-    }
-
-    function savePrefs() {
-      try {
-        localStorage.setItem('basiirat_prefs_v3', JSON.stringify({
-          reciter: reciterSelect.value,
-          theme: currentTheme,
-          textAnim: textAnimSelect.value,
-          bgMotion: bgMotionSelect.value,
-          ayahSize: ayahSizeSlider.value,
-          insightSize: insightSizeSlider.value,
-          footer: brandFooterInput.value,
-          voiceEffect: voiceEffectSelect.value
-        }));
-      } catch (e) {}
-    }
-
-    loadPrefs();
-
     function pad3(n) { return String(n).padStart(3, '0'); }
     function showStatus(el, msg, type) {
       el.textContent = msg;
@@ -608,106 +374,11 @@
       const sNum = Number(surahSelect.value);
       const sName = SURAHS[sNum - 1][0];
       const ref = getRefString();
-      const title = `${currentTitleHook} | بصيرة آية`;
-      const desc = `${ayahText.value.trim()} ${ref}\n\nبصيرة الآية:\n${insightText.value.trim()}\n\nاشترك في قناة «بصيرة آية» لتصلك بصيرة قرآنية يومية قصيرة تلامس القلب.\n\n#بصيرة_آية #القرآن_الكريم #سورة_${sName.replace(/\s+/g,'_')} #تلاوات_خاشعة #تدبر #Shorts`;
+      const title = `رسالة قرآنية تلامس قلبك ✨ | بصيرة آية`;
+      const desc = `${ayahText.value.trim()} ${ref}\n\nبصيرة الآية:\n${insightText.value.trim()}\n\n#بصيرة_آية #القرآن_الكريم #سورة_${sName.replace(/\s+/g,'_')} #تدبر #Shorts`;
       seoPreview.textContent = `📌 العنوان:\n${title}\n\n📝 الوصف:\n${desc}`;
       return { title, desc };
     }
-
-    toggleImportBtn.addEventListener('click', () => {
-      batchImportBox.style.display = batchImportBox.style.display === 'none' ? 'block' : 'none';
-    });
-
-    function renderBatchQueue(items) {
-      queueContainer.innerHTML = '';
-      items.forEach((item, idx) => {
-        const div = document.createElement('div');
-        div.className = 'queue-item';
-        const sName = SURAHS[Number(item.s) - 1]?.[0] || item.s;
-        div.innerHTML = `<span><strong>${idx + 1}.</strong> سورة ${sName} (${item.a1}${item.a2 > item.a1 ? '-' + item.a2 : ''}) — ${item.hook.slice(0, 26)}...</span><span style="color:var(--gold); font-weight:800;">تشغيل ◀</span>`;
-        div.addEventListener('click', () => {
-          surahSelect.value = item.s;
-          ayahFrom.value = item.a1;
-          ayahTo.value = item.a2;
-          currentTitleHook = item.hook;
-          insightText.value = item.ins;
-          fetchAyahAndAudio();
-        });
-        queueContainer.appendChild(div);
-      });
-    }
-
-    parseBatchBtn.addEventListener('click', () => {
-      const lines = batchInput.value.split('\n').map(l => l.trim()).filter(Boolean);
-      const items = [];
-      for (const line of lines) {
-        const parts = line.split('|');
-        if (parts.length >= 5) {
-          items.push({
-            s: Number(parts[0].trim()) || 1,
-            a1: Number(parts[1].trim()) || 1,
-            a2: Number(parts[2].trim()) || Number(parts[1].trim()) || 1,
-            hook: parts[3].trim(),
-            ins: parts.slice(4).join('|').trim()
-          });
-        }
-      }
-      if (items.length === 0) {
-        alert('تأكد من كتابة كل سطر بالصيغة: رقم_السورة|من_آية|إلى_آية|العنوان|البصيرة');
-        return;
-      }
-      localStorage.setItem('basiirat_batch_v3', JSON.stringify(items));
-      renderBatchQueue(items);
-      const first = items[0];
-      surahSelect.value = first.s;
-      ayahFrom.value = first.a1;
-      ayahTo.value = first.a2;
-      currentTitleHook = first.hook;
-      insightText.value = first.ins;
-      fetchAyahAndAudio();
-    });
-
-    try {
-      const savedBatch = JSON.parse(localStorage.getItem('basiirat_batch_v3') || '[]');
-      if (savedBatch.length) renderBatchQueue(savedBatch);
-    } catch (e) {}
-
-    presetSelect.addEventListener('change', () => {
-      if (!presetSelect.value) return;
-      const [s, a1, a2, hook, ins] = presetSelect.value.split('|');
-      surahSelect.value = s;
-      ayahFrom.value = a1;
-      ayahTo.value = a2;
-      currentTitleHook = hook;
-      insightText.value = ins;
-      fetchAyahAndAudio();
-    });
-
-    surahSelect.addEventListener('change', () => {
-      const maxAyah = SURAHS[Number(surahSelect.value) - 1][1];
-      ayahFrom.max = maxAyah;
-      ayahTo.max = maxAyah;
-      if (Number(ayahFrom.value) > maxAyah) ayahFrom.value = 1;
-      if (Number(ayahTo.value) > maxAyah) ayahTo.value = ayahFrom.value;
-      currentTitleHook = 'رسالة قرآنية تلامس قلبك ✨';
-      fetchAyahAndAudio();
-    });
-
-    ayahFrom.addEventListener('change', () => {
-      if (Number(ayahTo.value) < Number(ayahFrom.value)) ayahTo.value = ayahFrom.value;
-      currentTitleHook = 'رسالة قرآنية تلامس قلبك ✨';
-      fetchAyahAndAudio();
-    });
-
-    ayahTo.addEventListener('change', () => {
-      if (Number(ayahTo.value) < Number(ayahFrom.value)) ayahTo.value = ayahFrom.value;
-      fetchAyahAndAudio();
-    });
-
-    reciterSelect.addEventListener('change', () => {
-      savePrefs();
-      fetchAyahAndAudio();
-    });
 
     function audioBufferToWavBlob(buffer) {
       const numOfChan = buffer.numberOfChannels;
@@ -720,19 +391,10 @@
       function setUint16(data) { view.setUint16(pos, data, true); pos += 2; }
       function setUint32(data) { view.setUint32(pos, data, true); pos += 4; }
 
-      setUint32(0x46464952);
-      setUint32(length - 8);
-      setUint32(0x45564157);
-      setUint32(0x20746d66);
-      setUint32(16);
-      setUint16(1);
-      setUint16(numOfChan);
-      setUint32(buffer.sampleRate);
-      setUint32(buffer.sampleRate * 2 * numOfChan);
-      setUint16(numOfChan * 2);
-      setUint16(16);
-      setUint32(0x61746164);
-      setUint32(length - pos - 4);
+      setUint32(0x46464952); setUint32(length - 8); setUint32(0x45564157);
+      setUint32(0x20746d66); setUint32(16); setUint16(1); setUint16(numOfChan);
+      setUint32(buffer.sampleRate); setUint32(buffer.sampleRate * 2 * numOfChan);
+      setUint16(numOfChan * 2); setUint16(16); setUint32(0x61746164); setUint32(length - pos - 4);
 
       for (let i = 0; i < buffer.numberOfChannels; i++) channels.push(buffer.getChannelData(i));
       while (pos < length) {
@@ -759,7 +421,6 @@
       const numChannels = buffers[0].numberOfChannels;
       const sampleRate = buffers[0].sampleRate;
       const outBuf = tempCtx.createBuffer(numChannels, totalLen, sampleRate);
-
       for (let ch = 0; ch < numChannels; ch++) {
         const outData = outBuf.getChannelData(ch);
         let offset = 0;
@@ -779,14 +440,10 @@
       const winSize = 2048;
       const halfWin = winSize >> 1;
       const hann = new Float32Array(winSize);
-      for (let i = 0; i < winSize; i++) {
-        hann[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (winSize - 1)));
-      }
-
+      for (let i = 0; i < winSize; i++) hann[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (winSize - 1)));
       let outPos = 0;
       while (outPos < len) {
-        const inCenter = outPos;
-        const inStart = Math.floor(inCenter - halfWin * pitchRatio);
+        const inStart = Math.floor(outPos - halfWin * pitchRatio);
         for (let i = 0; i < winSize; i++) {
           const outIdx = outPos + i - halfWin;
           if (outIdx < 0 || outIdx >= len) continue;
@@ -794,11 +451,8 @@
           const idx0 = Math.floor(srcPos);
           const frac = srcPos - idx0;
           let sample = 0;
-          if (idx0 >= 0 && idx0 < len - 1) {
-            sample = input[idx0] * (1 - frac) + input[idx0 + 1] * frac;
-          } else if (idx0 >= 0 && idx0 < len) {
-            sample = input[idx0];
-          }
+          if (idx0 >= 0 && idx0 < len - 1) sample = input[idx0] * (1 - frac) + input[idx0 + 1] * frac;
+          else if (idx0 >= 0 && idx0 < len) sample = input[idx0];
           output[outIdx] += sample * hann[i];
         }
         outPos += halfWin;
@@ -807,76 +461,42 @@
     }
 
     async function applyVoiceEffect(blob, effectMode) {
-      if (!blob) return null;
-      if (effectMode === 'natural') return blob;
-
+      if (!blob || effectMode === 'natural') return blob;
       const tempCtx = new (window.AudioContext || window.webkitAudioContext)();
-      const arr = await blob.arrayBuffer();
-      const decoded = await tempCtx.decodeAudioData(arr);
+      const decoded = await tempCtx.decodeAudioData(await blob.arrayBuffer());
       await tempCtx.close();
-
-      let pitchRatio = 1.0;
-      if (effectMode === 'deep') pitchRatio = 0.80;
-      else if (effectMode === 'radio') pitchRatio = 0.88;
-      else if (effectMode === 'soft') pitchRatio = 1.12;
-
-      const shiftedChannels = [];
-      for (let ch = 0; ch < decoded.numberOfChannels; ch++) {
-        shiftedChannels.push(pitchShiftChannel(decoded.getChannelData(ch), pitchRatio));
-      }
-
+      let pitchRatio = effectMode === 'deep' ? 0.80 : (effectMode === 'radio' ? 0.88 : 1.12);
+      const shifted = [];
+      for (let ch = 0; ch < decoded.numberOfChannels; ch++) shifted.push(pitchShiftChannel(decoded.getChannelData(ch), pitchRatio));
       const offline = new OfflineAudioContext(decoded.numberOfChannels, decoded.length, decoded.sampleRate);
       const buf = offline.createBuffer(decoded.numberOfChannels, decoded.length, decoded.sampleRate);
-      for (let ch = 0; ch < decoded.numberOfChannels; ch++) {
-        buf.getChannelData(ch).set(shiftedChannels[ch]);
-      }
-
+      for (let ch = 0; ch < decoded.numberOfChannels; ch++) buf.getChannelData(ch).set(shifted[ch]);
       const src = offline.createBufferSource();
       src.buffer = buf;
-
-      const bassFilter = offline.createBiquadFilter();
-      bassFilter.type = 'lowshelf';
-      bassFilter.frequency.value = 180;
-      bassFilter.gain.value = (effectMode === 'deep' || effectMode === 'radio') ? 5.5 : 0;
-
-      const clarityFilter = offline.createBiquadFilter();
-      clarityFilter.type = 'peaking';
-      clarityFilter.frequency.value = 2800;
-      clarityFilter.gain.value = 2.5;
-
-      const comp = offline.createDynamicsCompressor();
-      comp.threshold.value = -18;
-      comp.ratio.value = 4;
-
-      src.connect(bassFilter);
-      bassFilter.connect(clarityFilter);
-      clarityFilter.connect(comp);
-      comp.connect(offline.destination);
-
+      const bass = offline.createBiquadFilter();
+      bass.type = 'lowshelf'; bass.frequency.value = 180; bass.gain.value = (effectMode === 'deep' || effectMode === 'radio') ? 5.5 : 0;
+      src.connect(bass);
+      bass.connect(offline.destination);
       src.start(0);
-      const rendered = await offline.startRendering();
-      return audioBufferToWavBlob(rendered);
+      return audioBufferToWavBlob(await offline.startRendering());
     }
 
     async function refreshProcessedInsightAudio() {
       if (!rawInsightBlob) return;
-      showStatus(recStatus, '⏳ جاري تطبيق فلتر تغيير الصوت...', '');
+      showStatus(recStatus, '⏳ جاري معالجة الصوت...', '');
       try {
         const outBlob = await applyVoiceEffect(rawInsightBlob, voiceEffectSelect.value);
         if (processedInsightUrl) URL.revokeObjectURL(processedInsightUrl);
         processedInsightUrl = URL.createObjectURL(outBlob);
         insightPlayer.src = processedInsightUrl;
         insightAudioControls.style.display = 'block';
-        showStatus(recStatus, '✅ صوت البصيرة جاهز! اضغط التشغيل أعلاه لسماع النتيجة بعد التعديل.', 'ok');
+        showStatus(recStatus, '✅ صوت البصيرة جاهز!', 'ok');
       } catch (e) {
-        showStatus(recStatus, '⚠️ تعذر معالجة الصوت: ' + e.message, 'err');
+        showStatus(recStatus, '⚠️ ' + e.message, 'err');
       }
     }
 
-    voiceEffectSelect.addEventListener('change', () => {
-      savePrefs();
-      if (rawInsightBlob) refreshProcessedInsightAudio();
-    });
+    voiceEffectSelect.addEventListener('change', () => { if (rawInsightBlob) refreshProcessedInsightAudio(); });
 
     recordInsightBtn.addEventListener('click', async () => {
       if (!isRecording) {
@@ -893,24 +513,21 @@
           mediaRecorder.start();
           isRecording = true;
           recordInsightBtn.textContent = '⏹️ إيقاف التسجيل الآن';
-          recordInsightBtn.className = 'btn btn-red rec-pulse';
-          showStatus(recStatus, '🔴 جاري التسجيل... اقرأ نص البصيرة بهدوء ثم اضغط «إيقاف التسجيل».', '');
+          recordInsightBtn.className = 'btn btn-red';
+          showStatus(recStatus, '🔴 جاري التسجيل...', '');
         } catch (err) {
-          showStatus(recStatus, '⚠️ لم يتم السماح بالوصول للميكروفون؛ اسمح للمتصفح أو ارفع ملفاً صوتياً.', 'err');
+          showStatus(recStatus, '⚠️ تعذر الوصول للميكروفون؛ اسمح للمتصفح أو ارفع ملفاً صوتياً.', 'err');
         }
       } else {
         isRecording = false;
-        recordInsightBtn.textContent = '🎙️ إعادة التسجيل بصوتي';
+        recordInsightBtn.textContent = '🎙️ تسجيل بصوتي الآن';
         recordInsightBtn.className = 'btn btn-outline';
         if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
       }
     });
 
-    insightAudioFile.addEventListener('change', async (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      rawInsightBlob = file;
-      await refreshProcessedInsightAudio();
+    insightAudioFile.addEventListener('change', async e => {
+      if (e.target.files[0]) { rawInsightBlob = e.target.files[0]; await refreshProcessedInsightAudio(); }
     });
 
     clearInsightAudioBtn.addEventListener('click', () => {
@@ -924,79 +541,57 @@
 
     async function fetchAyahAndAudio() {
       const sNum = Number(surahSelect.value);
-      const a1 = Number(ayahFrom.value);
+      const a1 = Number(ayahFrom.value) || 1;
       let a2 = Number(ayahTo.value) || a1;
       const maxAyah = SURAHS[sNum - 1][1];
-
-      if (!a1 || a1 < 1 || a1 > maxAyah) {
-        showStatus(fetchStatus, `رقم الآية يجب أن يكون بين 1 و ${maxAyah}`, 'err');
-        return;
-      }
       if (a2 > maxAyah) a2 = maxAyah;
-      if (a2 - a1 > 6) {
-        a2 = a1 + 6;
-        ayahTo.value = a2;
-      }
-
       fetchBtn.disabled = true;
-      showStatus(fetchStatus, '⏳ جاري جلب نصوص الآيات والتلاوة الصوتية...', '');
-
+      showStatus(fetchStatus, '⏳ جاري الجلب...', '');
       try {
         const texts = [];
         for (let a = a1; a <= a2; a++) {
           const res = await fetch(`https://api.alquran.cloud/v1/ayah/${sNum}:${a}/quran-uthmani`);
           const data = await res.json();
-          if (data && data.data && data.data.text) {
-            let txt = data.data.text.trim();
-            if (sNum !== 1 && sNum !== 9 && a === 1) {
-              txt = txt.replace(/^بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ\s*/, '');
-            }
-            texts.push(txt);
-          }
+          if (data && data.data && data.data.text) texts.push(data.data.text.trim());
         }
-        if (texts.length > 0) ayahText.value = `﴿${texts.join(' ۝ ')}﴾`;
+        if (texts.length) ayahText.value = `﴿${texts.join(' ۝ ')}﴾`;
       } catch (e) {}
-
       const reciter = reciterSelect.value;
       const firstUrl = `https://everyayah.com/data/${reciter}/${pad3(sNum)}${pad3(a1)}.mp3`;
       directMp3Link.href = firstUrl;
       audioFallbackBox.style.display = 'grid';
-
       try {
         const blobs = [];
         for (let a = a1; a <= a2; a++) {
-          const url = `https://everyayah.com/data/${reciter}/${pad3(sNum)}${pad3(a)}.mp3`;
-          const audioRes = await fetch(url);
-          if (!audioRes.ok) throw new Error('HTTP ' + audioRes.status);
-          blobs.push(await audioRes.blob());
+          const r = await fetch(`https://everyayah.com/data/${reciter}/${pad3(sNum)}${pad3(a)}.mp3`);
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          blobs.push(await r.blob());
         }
         const finalBlob = await mergeAudioBlobs(blobs);
         if (ayahAudioUrl) URL.revokeObjectURL(ayahAudioUrl);
         ayahAudioUrl = URL.createObjectURL(finalBlob);
         audioPlayer.src = ayahAudioUrl;
         audioPlayer.style.display = 'block';
-        showStatus(fetchStatus, `✅ تم جلب الآية والتلاوة بنجاح!`, 'ok');
+        showStatus(fetchStatus, '✅ تم جلب الآية والتلاوة بنجاح!', 'ok');
       } catch (err) {
         audioPlayer.src = firstUrl;
         audioPlayer.style.display = 'block';
-        showStatus(fetchStatus, '⚠️ تم جلب النص. إذا منع المتصفح الصوت، استخدم «تحميل MP3 مباشر» ثم «رفع تلاوة من الهاتف».', 'err');
+        showStatus(fetchStatus, '⚠️ تعذر الجلب المباشر؛ استخدم «تحميل MP3 مباشر» ثم «رفع تلاوة من الهاتف».', 'err');
       }
-
-      drawFrame(0, 0.25, 'ayah', 1.0, 1.0);
+      drawFrame(0, 0.25);
       updateSEO();
       fetchBtn.disabled = false;
     }
 
     fetchBtn.addEventListener('click', fetchAyahAndAudio);
-
-    localAudioInput.addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
+    localAudioInput.addEventListener('change', e => {
+      const f = e.target.files[0];
+      if (!f) return;
       if (ayahAudioUrl) URL.revokeObjectURL(ayahAudioUrl);
-      ayahAudioUrl = URL.createObjectURL(file);
+      ayahAudioUrl = URL.createObjectURL(f);
       audioPlayer.src = ayahAudioUrl;
       audioPlayer.style.display = 'block';
-      showStatus(fetchStatus, `✅ تم تحميل التلاوة (${file.name}) بنجاح!`, 'ok');
+      showStatus(fetchStatus, '✅ تم تحميل التلاوة من الهاتف.', 'ok');
     });
 
     document.querySelectorAll('.theme-btn').forEach(btn => {
@@ -1004,602 +599,191 @@
         document.querySelectorAll('.theme-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         currentTheme = btn.dataset.theme;
-        savePrefs();
-        drawFrame(0, 0.25, 'ayah', 1.0, 1.0);
+        drawFrame(0, 0.25);
       });
     });
 
-    [textAnimSelect, bgMotionSelect, waveToggle].forEach(el => {
-      el.addEventListener('change', () => {
-        savePrefs();
-        drawFrame(0, 0.25, 'ayah', 1.0, 1.0);
+    [ayahSizeSlider, insightSizeSlider].forEach(sl => {
+      sl.addEventListener('input', () => {
+        ayahSizeVal.textContent = ayahSizeSlider.value;
+        insightSizeVal.textContent = insightSizeSlider.value;
+        drawFrame(0, 0.25);
       });
     });
 
-    ayahSizeSlider.addEventListener('input', () => {
-      ayahSizeVal.textContent = ayahSizeSlider.value;
-      savePrefs();
-      drawFrame(0, 0.25, 'ayah', 1.0, 1.0);
+    [ayahText, insightText, brandFooterInput, waveToggle].forEach(el => {
+      el.addEventListener('input', () => { drawFrame(0, 0.25); updateSEO(); });
+      el.addEventListener('change', () => { drawFrame(0, 0.25); updateSEO(); });
     });
 
-    insightSizeSlider.addEventListener('input', () => {
-      insightSizeVal.textContent = insightSizeSlider.value;
-      savePrefs();
-      drawFrame(0, 0.25, 'ayah', 1.0, 1.0);
-    });
-
-    [ayahText, insightText, brandFooterInput].forEach(el => {
-      el.addEventListener('input', () => {
-        savePrefs();
-        drawFrame(0, 0.25, 'ayah', 1.0, 1.0);
-        updateSEO();
-      });
-    });
-
-    bgMediaInput.addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const url = URL.createObjectURL(file);
-      if (file.type.startsWith('video/')) {
-        customBgImg = null;
-        const vid = document.createElement('video');
-        vid.src = url;
-        vid.muted = true;
-        vid.loop = true;
-        vid.playsInline = true;
-        vid.onloadeddata = () => {
-          customBgVideo = vid;
-          vid.play();
-          drawFrame(0, 0.25, 'ayah', 1.0, 1.0);
-        };
-      } else {
-        customBgVideo = null;
-        const img = new Image();
-        img.onload = () => {
-          customBgImg = img;
-          drawFrame(0, 0.25, 'ayah', 1.0, 1.0);
-        };
-        img.src = url;
-      }
-    });
-
-    clearBgBtn.addEventListener('click', () => {
-      customBgImg = null;
-      if (customBgVideo) { customBgVideo.pause(); customBgVideo = null; }
-      bgMediaInput.value = '';
-      drawFrame(0, 0.25, 'ayah', 1.0, 1.0);
-    });
-
-    function buildWrappedLines(context, text, maxWidth) {
-      const paragraphs = text.split('\n');
+    function wrapText(context, text, maxWidth) {
+      const words = text.trim().split(/\s+/).filter(Boolean);
       const lines = [];
-      let wordIndexCounter = 0;
-
-      for (const para of paragraphs) {
-        const rawWords = para.trim().split(/\s+/).filter(Boolean);
-        if (rawWords.length === 0) continue;
-
-        let currentWords = [rawWords[0]];
-        let startIdx = wordIndexCounter;
-        wordIndexCounter++;
-
-        for (let i = 1; i < rawWords.length; i++) {
-          const testStr = [...currentWords, rawWords[i]].join(' ');
-          if (context.measureText(testStr).width <= maxWidth) {
-            currentWords.push(rawWords[i]);
-          } else {
-            lines.push({ words: currentWords, startIdx, endIdx: wordIndexCounter - 1 });
-            currentWords = [rawWords[i]];
-            startIdx = wordIndexCounter;
-          }
-          wordIndexCounter++;
-        }
-        lines.push({ words: currentWords, startIdx, endIdx: wordIndexCounter - 1 });
+      let line = '';
+      for (const w of words) {
+        const test = line ? line + ' ' + w : w;
+        if (context.measureText(test).width <= maxWidth) line = test;
+        else { if (line) lines.push(line); line = w; }
       }
-      return { lines, totalWords: wordIndexCounter };
+      if (line) lines.push(line);
+      return lines;
     }
 
-    function roundRect(ctx, x, y, w, h, r) {
-      ctx.beginPath();
-      ctx.moveTo(x + r, y);
-      ctx.arcTo(x + w, y, x + w, y + h, r);
-      ctx.arcTo(x + w, y + h, x, y + h, r);
-      ctx.arcTo(x, y + h, x, y, r);
-      ctx.arcTo(x, y, x + w, y, r);
-      ctx.closePath();
+    function roundRect(c, x, y, w, h, r) {
+      c.beginPath();
+      c.moveTo(x + r, y);
+      c.arcTo(x + w, y, x + w, y + h, r);
+      c.arcTo(x + w, y + h, x, y + h, r);
+      c.arcTo(x, y + h, x, y, r);
+      c.arcTo(x, y, x + w, y, r);
+      c.closePath();
     }
 
-    function drawAnimatedArabicLines(ctx, linesData, centerX, startY, lineH, fontSize, fontStr, mode, progress, baseColor, highlightColor, isSectionActive) {
-      ctx.font = fontStr;
-      ctx.direction = 'rtl';
-      const totalWords = Math.max(1, linesData.totalWords);
-      const totalLines = Math.max(1, linesData.lines.length);
-      const activeWordCutoff = progress * totalWords;
-      const activeLineCutoff = progress * totalLines;
-
-      linesData.lines.forEach((lineObj, lineIdx) => {
-        const y = startY + lineIdx * lineH + fontSize;
-
-        if (!isSectionActive || mode === 'static') {
-          ctx.globalAlpha = isSectionActive ? 1.0 : 0.62;
-          ctx.fillStyle = baseColor;
-          ctx.textAlign = 'center';
-          ctx.fillText(lineObj.words.join(' '), centerX, y);
-          ctx.globalAlpha = 1.0;
-          return;
-        }
-
-        if (mode === 'lines') {
-          const lineProg = Math.max(0, Math.min(1, activeLineCutoff - lineIdx + 0.35));
-          ctx.globalAlpha = 0.25 + lineProg * 0.75;
-          ctx.fillStyle = lineIdx <= activeLineCutoff ? highlightColor : baseColor;
-          ctx.textAlign = 'center';
-          const yOffset = (1 - lineProg) * 10;
-          ctx.fillText(lineObj.words.join(' '), centerX, y + yOffset);
-          ctx.globalAlpha = 1.0;
-          return;
-        }
-
-        const spaceW = ctx.measureText(' ').width;
-        const wordWidths = lineObj.words.map(w => ctx.measureText(w).width);
-        const totalLineW = wordWidths.reduce((a, b) => a + b, 0) + spaceW * (lineObj.words.length - 1);
-
-        let cursorX = centerX + totalLineW / 2;
-        ctx.textAlign = 'right';
-
-        lineObj.words.forEach((word, wIdx) => {
-          const globalWIdx = lineObj.startIdx + wIdx;
-          const wWidth = wordWidths[wIdx];
-          const isCurrent = Math.floor(activeWordCutoff) === globalWIdx && progress < 1;
-          const isSpoken = globalWIdx <= activeWordCutoff;
-
-          ctx.save();
-          if (isCurrent) {
-            ctx.fillStyle = highlightColor;
-            ctx.shadowColor = highlightColor;
-            ctx.shadowBlur = 18;
-            ctx.fillText(word, cursorX, y - 4);
-          } else if (isSpoken) {
-            ctx.fillStyle = highlightColor;
-            ctx.fillText(word, cursorX, y);
-          } else {
-            ctx.fillStyle = baseColor;
-            ctx.globalAlpha = 0.55;
-            ctx.fillText(word, cursorX, y);
-          }
-          ctx.restore();
-
-          cursorX -= (wWidth + spaceW);
-        });
-      });
-    }
-
-    function drawFrame(t, audioLevel = 0.2, activePhase = 'ayah', ayahProg = 1.0, insightProg = 1.0) {
+    function drawFrame(t, audioLevel = 0.2) {
       const W = 1080, H = 1920;
       const th = THEMES[currentTheme];
-      const bgMotion = bgMotionSelect.value;
+      const grad = ctx.createLinearGradient(0, 0, 0, H);
+      grad.addColorStop(0, th.top);
+      grad.addColorStop(0.55, th.mid);
+      grad.addColorStop(1, th.bot);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
 
-      if (customBgVideo && customBgVideo.readyState >= 2) {
-        const scale = Math.max(W / customBgVideo.videoWidth, H / customBgVideo.videoHeight);
-        const iw = customBgVideo.videoWidth * scale;
-        const ih = customBgVideo.videoHeight * scale;
-        ctx.drawImage(customBgVideo, (W - iw) / 2, (H - ih) / 2, iw, ih);
-        ctx.fillStyle = 'rgba(5, 8, 17, 0.36)';
-        ctx.fillRect(0, 0, W, H);
-      } else if (customBgImg) {
-        const zoom = 1 + Math.sin(t * 0.25) * 0.035;
-        const scale = Math.max(W / customBgImg.width, H / customBgImg.height) * zoom;
-        const iw = customBgImg.width * scale;
-        const ih = customBgImg.height * scale;
-        ctx.drawImage(customBgImg, (W - iw) / 2, (H - ih) / 2, iw, ih);
-        ctx.fillStyle = 'rgba(5, 8, 17, 0.36)';
-        ctx.fillRect(0, 0, W, H);
-      } else {
-        const grad = ctx.createLinearGradient(0, 0, 0, H);
-        grad.addColorStop(0, th.top);
-        grad.addColorStop(0.55, th.mid);
-        grad.addColorStop(1, th.bot);
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, W, H);
+      const ayahSize = Number(ayahSizeSlider.value) || 52;
+      const insightSize = Number(insightSizeSlider.value) || 38;
+      const ayahFont = `bold ${ayahSize}px "Segoe UI", Tahoma, Arial, sans-serif`;
+      const insightFont = `bold ${insightSize}px "Segoe UI", Tahoma, Arial, sans-serif`;
 
-        if (bgMotion === 'rays') {
-          ctx.save();
-          for (let r = 0; r < 5; r++) {
-            const angle = -0.35 + r * 0.17 + Math.sin(t * 0.4 + r) * 0.06;
-            ctx.save();
-            ctx.translate(W / 2, -100);
-            ctx.rotate(angle);
-            const rayGrad = ctx.createLinearGradient(0, 0, 0, H * 0.85);
-            rayGrad.addColorStop(0, th.glow);
-            rayGrad.addColorStop(1, 'rgba(0,0,0,0)');
-            ctx.fillStyle = rayGrad;
-            ctx.beginPath();
-            ctx.moveTo(-70, 0);
-            ctx.lineTo(70, 0);
-            ctx.lineTo(240, H * 0.85);
-            ctx.lineTo(-240, H * 0.85);
-            ctx.closePath();
-            ctx.fill();
-            ctx.restore();
-          }
-          ctx.restore();
-        } else if (bgMotion === 'aurora') {
-          const shiftX = Math.sin(t * 0.7) * 180;
-          const shiftY = Math.cos(t * 0.5) * 120;
-          const aurora = ctx.createRadialGradient(W / 2 + shiftX, H * 0.42 + shiftY, 50, W / 2, H * 0.45, 760);
-          aurora.addColorStop(0, th.glow);
-          aurora.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.fillStyle = aurora;
-          ctx.fillRect(0, 0, W, H);
-        }
+      ctx.font = ayahFont;
+      const ayahLines = wrapText(ctx, ayahText.value, 850);
+      ctx.font = insightFont;
+      const insightLines = wrapText(ctx, insightText.value, 850);
 
-        for (let i = 0; i < 32; i++) {
-          const sx = ((i * 197 + Math.sin(t * 0.8 + i) * 35) % 980) + 50;
-          const sy = H - (((i * 313 + t * (28 + (i % 4) * 8)) % 1840) + 40);
-          const sr = (i % 3) + 1.5;
-          const alpha = 0.14 + Math.abs(Math.sin(t * 1.5 + i)) * 0.24;
-          ctx.fillStyle = `rgba(253, 224, 71, ${alpha.toFixed(2)})`;
-          ctx.beginPath();
-          ctx.arc(sx, sy, sr, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
+      const cardW = 945, cardX = (W - cardW) / 2;
+      const cardH = Math.max(700, 360 + ayahLines.length * ayahSize * 1.6 + insightLines.length * insightSize * 1.5);
+      const cardY = (H - cardH) / 2;
 
-      const refLabel = getRefString();
-      const cardW = 945;
-      const cardX = (W - cardW) / 2;
-      const innerMaxW = cardW - 96;
-
-      const ayahFontSize = Number(ayahSizeSlider.value) || 54;
-      const ayahFontStr = `700 ${ayahFontSize}px "Amiri", serif`;
-      ctx.font = ayahFontStr;
-      const ayahLinesData = buildWrappedLines(ctx, ayahText.value.trim(), innerMaxW);
-      const ayahLineH = ayahFontSize * 1.62;
-
-      const insightFontSize = Number(insightSizeSlider.value) || 40;
-      const insightFontStr = `600 ${insightFontSize}px "Cairo", sans-serif`;
-      ctx.font = insightFontStr;
-      const insightLinesData = buildWrappedLines(ctx, insightText.value.trim(), innerMaxW);
-      const insightLineH = insightFontSize * 1.54;
-
-      const headerH = 88;
-      const refH = 58;
-      const dividerH = 48;
-      const badgeH = 62;
-      const waveH = waveToggle.checked ? 64 : 0;
-      const padV = 64;
-
-      const totalCardH = padV + headerH + (ayahLinesData.lines.length * ayahLineH) + refH + dividerH + badgeH + (insightLinesData.lines.length * insightLineH) + waveH + padV;
-      const cardY = Math.max(180, (H - totalCardH) / 2);
-
-      ctx.save();
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
-      ctx.shadowBlur = 48;
-      ctx.shadowOffsetY = 18;
-      roundRect(ctx, cardX, cardY, cardW, totalCardH, 38);
-      ctx.fillStyle = 'rgba(6, 10, 20, 0.91)';
+      roundRect(ctx, cardX, cardY, cardW, cardH, 36);
+      ctx.fillStyle = 'rgba(6, 10, 20, 0.9)';
       ctx.fill();
-      ctx.restore();
-
-      roundRect(ctx, cardX, cardY, cardW, totalCardH, 38);
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(234, 179, 8, 0.6)';
       ctx.stroke();
 
-      let curY = cardY + padV;
+      let y = cardY + 85;
       ctx.textAlign = 'center';
       ctx.direction = 'rtl';
-
-      ctx.font = '800 33px "Cairo", sans-serif';
+      ctx.font = 'bold 32px "Segoe UI", Tahoma, Arial, sans-serif';
       ctx.fillStyle = th.accent;
-      ctx.fillText(brandFooterInput.value.trim() || '۞  بَصِيرَةُ آيَة  ۞', W / 2, curY + 28);
-      curY += headerH;
+      ctx.fillText(brandFooterInput.value.trim() || '۞  بَصِيرَةُ آيَة  ۞', W / 2, y);
 
-      const animMode = textAnimSelect.value;
-      const isAyahActive = (activePhase === 'ayah' || activePhase === 'both');
-      drawAnimatedArabicLines(
-        ctx, ayahLinesData, W / 2, curY, ayahLineH, ayahFontSize, ayahFontStr,
-        animMode, ayahProg, '#ffffff', '#fde047', isAyahActive
-      );
-      curY += ayahLinesData.lines.length * ayahLineH;
+      y += 75;
+      ctx.font = ayahFont;
+      ctx.fillStyle = '#fde047';
+      for (const l of ayahLines) { ctx.fillText(l, W / 2, y); y += ayahSize * 1.6; }
 
-      ctx.font = '700 30px "Cairo", sans-serif';
+      y += 20;
+      ctx.font = 'bold 28px "Segoe UI", Tahoma, Arial, sans-serif';
       ctx.fillStyle = '#cbd5e1';
-      ctx.textAlign = 'center';
-      ctx.fillText(refLabel, W / 2, curY + 32);
-      curY += refH;
+      ctx.fillText(getRefString(), W / 2, y);
 
-      ctx.strokeStyle = 'rgba(234, 179, 8, 0.45)';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(W / 2 - 180, curY + 18);
-      ctx.lineTo(W / 2 + 180, curY + 18);
-      ctx.stroke();
-      curY += dividerH;
-
-      ctx.font = '800 34px "Cairo", sans-serif';
+      y += 65;
+      ctx.font = 'bold 32px "Segoe UI", Tahoma, Arial, sans-serif';
       ctx.fillStyle = th.accent;
-      ctx.textAlign = 'center';
-      ctx.fillText('بصيرة الآية:', W / 2, curY + 34);
-      curY += badgeH;
+      ctx.fillText('بصيرة الآية:', W / 2, y);
 
-      const isInsightActive = (activePhase === 'insight' || activePhase === 'both');
-      drawAnimatedArabicLines(
-        ctx, insightLinesData, W / 2, curY, insightLineH, insightFontSize, insightFontStr,
-        animMode, insightProg, '#f8fafc', '#fde047', isInsightActive
-      );
-      curY += insightLinesData.lines.length * insightLineH;
+      y += 58;
+      ctx.font = insightFont;
+      ctx.fillStyle = '#f8fafc';
+      for (const l of insightLines) { ctx.fillText(l, W / 2, y); y += insightSize * 1.5; }
 
       if (waveToggle.checked) {
-        curY += 22;
-        const bars = 29;
-        const barW = 7;
-        const gap = 8;
-        const totalWaveW = bars * (barW + gap) - gap;
-        const startX = (W - totalWaveW) / 2;
-
+        y += 30;
+        const bars = 25, gap = 10, bw = 7;
+        const startX = (W - (bars * (bw + gap) - gap)) / 2;
         for (let i = 0; i < bars; i++) {
-          const distFromCenter = 1 - Math.abs(i - (bars - 1) / 2) / ((bars - 1) / 2);
-          const waveShape = Math.abs(Math.sin(t * 7.5 + i * 0.65));
-          const dynamicH = 10 + (waveShape * 34 * (0.3 + audioLevel * 1.45) * (0.4 + distFromCenter * 0.6));
-          const bx = startX + i * (barW + gap);
-          const by = curY + 20 - dynamicH / 2;
+          const hBar = 12 + Math.abs(Math.sin(t * 7 + i * 0.6)) * 36 * (0.4 + audioLevel);
           ctx.fillStyle = th.accent;
-          roundRect(ctx, bx, by, barW, dynamicH, 4);
+          roundRect(ctx, startX + i * (bw + gap), y - hBar / 2, bw, hBar, 4);
           ctx.fill();
         }
       }
     }
 
     testAnimBtn.addEventListener('click', () => {
-      if (previewAnimId) {
-        cancelAnimationFrame(previewAnimId);
-        previewAnimId = null;
-        testAnimBtn.textContent = '▶ معاينة الحركة';
-        drawFrame(0, 0.25, 'both', 1.0, 1.0);
-        return;
-      }
+      if (previewAnimId) { cancelAnimationFrame(previewAnimId); previewAnimId = null; testAnimBtn.textContent = '▶ معاينة الحركة'; return; }
       testAnimBtn.textContent = '⏹ إيقاف المعاينة';
       const t0 = performance.now();
-      function step(now) {
+      const step = now => {
         const el = (now - t0) / 1000;
-        if (el < 3.5) {
-          drawFrame(el, 0.45, 'ayah', el / 3.5, 0);
-          previewAnimId = requestAnimationFrame(step);
-        } else if (el < 7.0) {
-          drawFrame(el, 0.45, 'insight', 1.0, (el - 3.5) / 3.5);
-          previewAnimId = requestAnimationFrame(step);
-        } else {
-          previewAnimId = null;
-          testAnimBtn.textContent = '▶ معاينة الحركة';
-          drawFrame(0, 0.25, 'both', 1.0, 1.0);
-        }
-      }
+        drawFrame(el, 0.5);
+        if (el < 5) previewAnimId = requestAnimationFrame(step);
+        else { previewAnimId = null; testAnimBtn.textContent = '▶ معاينة الحركة'; }
+      };
       previewAnimId = requestAnimationFrame(step);
     });
 
-    async function renderAndDownload() {
-      if (!audioPlayer.src) {
-        showStatus(renderStatus, '⚠️ اضغط أولاً على «جلب الآيات والتلاوة تلقائياً» في الخطوة 1.', 'err');
-        return;
-      }
-      if (previewAnimId) {
-        cancelAnimationFrame(previewAnimId);
-        previewAnimId = null;
-        testAnimBtn.textContent = '▶ معاينة الحركة';
-      }
-
+    renderBtn.addEventListener('click', async () => {
+      if (!audioPlayer.src) { showStatus(renderStatus, '⚠️ اجلب التلاوة أو ارفع ملفاً صوتياً أولاً.', 'err'); return; }
       renderBtn.disabled = true;
       progressBar.style.display = 'block';
-      progressFill.style.width = '4%';
-      showStatus(renderStatus, '⏳ جاري تجهيز الصوت والصورة... (لا تغلق الصفحة أثناء التسجيل)', '');
-
+      progressFill.style.width = '10%';
+      showStatus(renderStatus, '⏳ جاري توليد الفيديو...', '');
       try {
         const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         await audioCtx.resume();
-
         const ayahAudio = new Audio();
         ayahAudio.crossOrigin = 'anonymous';
         ayahAudio.src = ayahAudioUrl || audioPlayer.src;
-
-        await new Promise((resolve, reject) => {
-          ayahAudio.onloadedmetadata = resolve;
-          ayahAudio.onerror = () => reject(new Error('تعذر قراءة التلاوة؛ استخدم «تحميل MP3 مباشر» ثم «رفع تلاوة من الهاتف».'));
-        });
-
-        const ayahDur = ayahAudio.duration || 10;
-
-        let insightAudio = null;
-        let insightDur = 0;
-        if (processedInsightUrl) {
-          insightAudio = new Audio();
-          insightAudio.src = processedInsightUrl;
-          await new Promise((resolve, reject) => {
-            insightAudio.onloadedmetadata = resolve;
-            insightAudio.onerror = () => reject(new Error('تعذر قراءة ملف صوت البصيرة.'));
-          });
-          insightDur = insightAudio.duration || 6;
-        }
-
-        const pauseBetween = insightAudio ? 0.6 : 0;
-        const tailSeconds = 2.5;
-        const totalDuration = ayahDur + pauseBetween + insightDur + tailSeconds;
-
-        const analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 64;
-        const freqData = new Uint8Array(analyser.frequencyBinCount);
+        await new Promise((res, rej) => { ayahAudio.onloadedmetadata = res; ayahAudio.onerror = () => rej(new Error('تعذر قراءة التلاوة؛ استخدم «رفع تلاوة من الهاتف».')); });
+        const dur = ayahAudio.duration || 8;
         const dest = audioCtx.createMediaStreamDestination();
-
-        const src1 = audioCtx.createMediaElementSource(ayahAudio);
-        src1.connect(analyser);
-
-        if (insightAudio) {
-          const src2 = audioCtx.createMediaElementSource(insightAudio);
-          src2.connect(analyser);
-        }
-
-        analyser.connect(dest);
-        analyser.connect(audioCtx.destination);
-
-        if (customBgVideo) {
-          customBgVideo.currentTime = 0;
-          customBgVideo.play();
-        }
-
-        const canvasStream = canvas.captureStream(30);
-        const combinedStream = new MediaStream([
-          ...canvasStream.getVideoTracks(),
-          ...dest.stream.getAudioTracks()
-        ]);
-
-        const mimeTypes = [
-          'video/mp4;codecs=avc1,mp4a.40.2',
-          'video/mp4',
-          'video/webm;codecs=vp9,opus',
-          'video/webm;codecs=vp8,opus',
-          'video/webm'
-        ];
-        const supportedMime = mimeTypes.find(m => MediaRecorder.isTypeSupported(m)) || '';
-        const recorder = supportedMime
-          ? new MediaRecorder(combinedStream, { mimeType: supportedMime, videoBitsPerSecond: 4800000 })
-          : new MediaRecorder(combinedStream);
-
+        audioCtx.createMediaElementSource(ayahAudio).connect(dest);
+        const stream = new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+        const mime = ['video/mp4', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m)) || '';
+        const rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
         const chunks = [];
-        recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
-        const recordingDone = new Promise(resolve => { recorder.onstop = resolve; });
-
-        recorder.start(250);
+        rec.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+        const done = new Promise(r => { rec.onstop = r; });
+        rec.start(250);
         await ayahAudio.play();
-
-        let insightStarted = false;
-        const startTime = performance.now();
-        let animId;
-
-        function loop(now) {
-          const elapsed = (now - startTime) / 1000;
-
-          analyser.getByteFrequencyData(freqData);
-          let sum = 0;
-          for (let i = 0; i < freqData.length; i++) sum += freqData[i];
-          const avgLevel = (sum / freqData.length) / 255;
-
-          let phase = 'both';
-          let aProg = 1.0;
-          let iProg = 1.0;
-
-          if (elapsed <= ayahDur) {
-            phase = 'ayah';
-            aProg = Math.min(1, elapsed / Math.max(0.5, ayahDur - 0.3));
-            iProg = insightAudio ? 0.0 : 1.0;
-          } else if (insightAudio && elapsed <= ayahDur + pauseBetween + insightDur) {
-            if (!insightStarted && elapsed >= ayahDur + pauseBetween) {
-              insightStarted = true;
-              insightAudio.play().catch(() => {});
-            }
-            phase = 'insight';
-            aProg = 1.0;
-            const iElapsed = Math.max(0, elapsed - (ayahDur + pauseBetween));
-            iProg = Math.min(1, iElapsed / Math.max(0.5, insightDur - 0.2));
-          } else {
-            phase = 'both';
-            aProg = 1.0;
-            iProg = 1.0;
-          }
-
-          drawFrame(elapsed, avgLevel, phase, aProg, iProg);
-
-          const pct = Math.min(100, Math.round((elapsed / totalDuration) * 100));
-          progressFill.style.width = pct + '%';
-          showStatus(renderStatus, `🎥 جاري توليد الفيديو: ${pct}% (${Math.ceil(Math.max(0, totalDuration - elapsed))} ثانية متبقية)`, '');
-
-          if (elapsed < totalDuration) {
-            animId = requestAnimationFrame(loop);
-          } else {
-            cancelAnimationFrame(animId);
-            ayahAudio.pause();
-            if (insightAudio) insightAudio.pause();
-            recorder.stop();
-          }
+        const t0 = performance.now();
+        function frameLoop(now) {
+          const el = (now - t0) / 1000;
+          drawFrame(el, 0.45);
+          progressFill.style.width = Math.min(100, Math.round((el / dur) * 100)) + '%';
+          if (el < dur) requestAnimationFrame(frameLoop);
+          else { ayahAudio.pause(); rec.stop(); }
         }
-        animId = requestAnimationFrame(loop);
-
-        await recordingDone;
+        requestAnimationFrame(frameLoop);
+        await done;
         await audioCtx.close();
-
-        const isMp4 = (recorder.mimeType || '').includes('mp4');
-        const ext = isMp4 ? 'mp4' : 'webm';
-        const outBlob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
-        const url = URL.createObjectURL(outBlob);
-
-        const sNum = Number(surahSelect.value);
-        const a1 = Number(ayahFrom.value);
-        const a2 = Number(ayahTo.value);
-        const tag = a2 > a1 ? `${a1}-${a2}` : `${a1}`;
+        const ext = (rec.mimeType || '').includes('mp4') ? 'mp4' : 'webm';
+        const url = URL.createObjectURL(new Blob(chunks, { type: rec.mimeType || 'video/webm' }));
         const a = document.createElement('a');
-        a.href = url;
-        a.download = `basiirat-ayah-${sNum}-${tag}.${ext}`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-
+        a.href = url; a.download = `basiirat-ayah.${ext}`; a.click();
         progressFill.style.width = '100%';
-        showStatus(renderStatus, `✅ اكتمل الفيديو وحُفظ باسم basiirat-ayah-${sNum}-${tag}.${ext} — انسخ العنوان والوصف بالأسفل وانشره الآن!`, 'ok');
-      } catch (err) {
-        showStatus(renderStatus, '⚠️ ' + err.message, 'err');
+        showStatus(renderStatus, '✅ تم توليد الفيديو وتحميله!', 'ok');
+      } catch (e) {
+        showStatus(renderStatus, '⚠️ ' + e.message, 'err');
       } finally {
         renderBtn.disabled = false;
       }
-    }
-
-    renderBtn.addEventListener('click', renderAndDownload);
+    });
 
     async function copyText(txt, label) {
-      try {
-        await navigator.clipboard.writeText(txt);
-        showStatus(copyStatus, `✅ تم نسخ ${label} إلى الحافظة بنجاح!`, 'ok');
-      } catch (e) {
-        showStatus(copyStatus, `⚠️ تعذر النسخ التلقائي؛ حدد النص من الصندوق أعلاه وانسخه يدوياً.`, 'err');
-      }
+      try { await navigator.clipboard.writeText(txt); showStatus(copyStatus, `✅ تم نسخ ${label}.`, 'ok'); }
+      catch (e) { showStatus(copyStatus, '⚠️ حدد النص وانسخه يدوياً.', 'err'); }
     }
-
     copyTitleBtn.addEventListener('click', () => copyText(updateSEO().title, 'العنوان'));
     copyDescBtn.addEventListener('click', () => copyText(updateSEO().desc, 'الوصف والوسوم'));
 
-    document.fonts.ready.then(() => {
-      drawFrame(0, 0.25, 'both', 1.0, 1.0);
-      updateSEO();
-    });
-    drawFrame(0, 0.25, 'both', 1.0, 1.0);
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister())).catch(() => {});
+    }
+
+    drawFrame(0, 0.25);
     updateSEO();
-
-    let deferredPrompt = null;
-    const installPwaBtn = document.getElementById('installPwaBtn');
-
-    window.addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault();
-      deferredPrompt = e;
-      if (installPwaBtn) installPwaBtn.style.display = 'inline-flex';
-    });
-
-    if (installPwaBtn) {
-      installPwaBtn.addEventListener('click', async () => {
-        if (!deferredPrompt) return;
-        deferredPrompt.prompt();
-        const { outcome } = await deferredPrompt.userChoice;
-        if (outcome === 'accepted') {
-          installPwaBtn.style.display = 'none';
-        }
-        deferredPrompt = null;
-      });
-    }
-
-    window.addEventListener('appinstalled', () => {
-      if (installPwaBtn) installPwaBtn.style.display = 'none';
-    });
-
-    if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
-    }
   </script>
 </body>
 </html>
