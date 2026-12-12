@@ -249,6 +249,7 @@ assert.equal(await page.evaluate(()=>renderAndDownload()),false);
 assert.equal(downloadCount,before);
 console.log('PASS no platform blocks export');
 for(const p of ['youtube','facebook','tiktok','x'])await page.locator('[name=exportPlatform][value='+p+']').check();
+await page.selectOption('#metadataPlatform','x');
 await page.locator('#clearInsightAudioBtn').click();
 await page.locator('#insightText').fill('اختبار '.repeat(360));
 assert.equal(await page.evaluate(()=>renderAndDownload()),false);
