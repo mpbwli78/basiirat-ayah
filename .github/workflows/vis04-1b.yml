@@ -18,7 +18,9 @@ jobs:
             sudo apt-get install -y ffmpeg
           fi
       - name: Build local licensed photo assets
-        run: python3 tests/vis04-1b/fetch-assets.py
+        run: |
+          if [ ! -f assets/nature/manifest.json ]; then python3 tests/vis04-1b/fetch-assets.py; fi
+          python3 -c "import json,pathlib,hashlib; p=pathlib.Path('assets/nature'); a=json.loads((p/'manifest.json').read_text()); assert len(a)==6; assert all(hashlib.sha256((p/(x['scene']+'.webp')).read_bytes()).hexdigest()==x['sha256'] for x in a)"
       - name: Preserve local assets on candidate only
         run: |
           git add assets/nature
@@ -37,5 +39,5 @@ jobs:
         run: |
           python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/vis04-http.log 2>&1 &
           NODE_PATH=/tmp/vis04-1b-node/node_modules node tests/vis04-1b/browser.cjs
-          ffprobe -v error -show_entries stream=codec_type,codec_name,width,height -of json /tmp/vis04-1b-output.mp4 | tee /tmp/vis04-streams.json
-          python3 -c "import json; s=json.load(open('/tmp/vis04-streams.json'))['streams']; assert any(x['codec_type']=='video' and x.get('width')==1080 and x.get('height')==1920 for x in s); assert any(x['codec_type']=='audio' for x in s)"
+          ffprobe -v error -show_entries stream=codec_type,codec_name,width,height:format=format_name -of json /tmp/vis04-1b-output.mp4 | tee /tmp/vis04-streams.json
+          python3 -c "import json; d=json.load(open('/tmp/vis04-streams.json')); assert 'mp4' in d['format']['format_name'].split(','), d['format']; s=d['streams']; assert any(x['codec_type']=='video' and x.get('width')==1080 and x.get('height')==1920 for x in s); assert any(x['codec_type']=='audio' for x in s)"
