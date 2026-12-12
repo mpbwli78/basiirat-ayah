@@ -10,12 +10,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@11bd719aabdec2f7cdea389b07e0be0d81c50f5
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Build local licensed photo assets
         run: python3 tests/vis04-1b/fetch-assets.py
       - name: Preserve local assets on candidate only
         run: |
           git add assets/nature
+          git diff --cached --quiet && exit 0
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Embed six licensed portrait photo assets [skip ci]"
           git push origin HEAD:vis04-1b-photo-candidate
       - name: Verify syntax and prepare browser
@@ -24,7 +25,7 @@ jobs:
           node --check /tmp/vis04-1b-app.js
           node --check sw.js
           npm install --prefix /tmp/vis04-1b-node --no-audit --no-fund playwright@1.51.1
-          curl -fLsS --max-time 30 https://everyayah.com/data/Alafasy_128kbps/103001.mp3 -o /tmp/vis04-1b-recitation.mp3
+          curl -fLsS --max-time 30 https://everyayah.com/data/Alafasy_128kbps/094006.mp3 -o /tmp/vis04-1b-recitation.mp3
           ffmpeg -hide_banner -loglevel error -f lavfi -i 'sine=frequency=350:duration=1.2' -y /tmp/vis04-1b-voice.wav
       - name: Browser test and inspect MP4 streams
         run: |
