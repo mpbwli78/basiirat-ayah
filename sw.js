@@ -1,4 +1,4 @@
-const CACHE_NAME = 'basiirat-ayah-v4.0';
+const CACHE_NAME = 'basiirat-ayah-v4.0-vis04-1-release1';
 const ASSETS = [
   './',
   './index.html',

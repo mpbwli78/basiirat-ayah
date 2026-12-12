@@ -262,7 +262,7 @@
       </div>
       <div style="display:flex; align-items:center; gap:6px;">
         <button type="button" id="installPwaBtn" class="btn btn-gold" style="display:none; width:auto; padding:5px 10px; font-size:11.5px;">📲 تثبيت</button>
-        <span class="badge">v4.0</span>
+        <span class="badge">v4.0 · VIS-04.1</span>
       </div>
     </header>
 
@@ -381,12 +381,21 @@
 
         <label>مُغيّر الصوت:</label>
         <select id="voiceEffectSelect" style="margin-bottom:8px;">
-          <option value="deep">صوت عميق ووقور (يُخفي الهوية — موصى به)</option>
-          <option value="radio">صوت إذاعي دافئ (تعديل متوسط وفخم)</option>
-          <option value="soft">صوت ناعم مرتفع قليلاً</option>
+          <option value="deep">صوت وقور — نبرة أعمق</option>
+          <option value="radio">صوت إذاعي دافئ</option>
+          <option value="soft">صوت هادئ — نبرة أعلى قليلاً</option>
           <option value="natural">صوتي الطبيعي كما هو (بدون تغيير)</option>
+          <option value="custom">ضبط صوت مخصص</option>
         </select>
 
+        <details id="voiceAdvanced" style="margin:8px 0;">
+          <summary style="color:var(--gold); cursor:pointer;">⚙️ ضبط الصوت بدقة</summary>
+          <div class="slider-box"><div class="slider-head"><span>النبرة (نصف نغمة)</span><span id="voicePitchVal"></span></div><input type="range" id="voicePitch" min="-4" max="3" step="0.5" value="-2" /></div>
+          <div class="slider-box"><div class="slider-head"><span>وضوح الحروف</span><span id="voiceClarityVal"></span></div><input type="range" id="voiceClarity" min="0" max="100" value="65" /></div>
+          <div class="slider-box"><div class="slider-head"><span>خفض الضجيج في الفواصل</span><span id="voiceNoiseVal"></span></div><input type="range" id="voiceNoise" min="0" max="100" value="35" /></div>
+          <div class="slider-box"><div class="slider-head"><span>دفء الصوت</span><span id="voiceWarmthVal"></span></div><input type="range" id="voiceWarmth" min="0" max="100" value="60" /></div>
+          <small style="color:var(--muted);">يطبق الضبط على البصيرة فقط، وليس التلاوة. لا يضمن تغيير النبرة إخفاء الهوية.</small>
+        </details>
         <div class="row-2">
           <div class="slider-box" style="margin-bottom:0;">
             <div class="slider-head"><span>مستوى التلاوة</span><span id="reciterVolVal">100%</span></div>
@@ -405,6 +414,8 @@
 
         <div id="insightAudioControls" style="display:none; margin-top:8px;">
           <audio id="insightPlayer" controls style="width:100%; height:36px; border-radius:8px; margin-bottom:6px;"></audio>
+          <button type="button" class="btn btn-outline" id="compareInsightBtn">سماع التسجيل الأصلي للمقارنة</button>
+          <button type="button" class="btn btn-outline" id="downloadInsightBtn">⬇️ تنزيل صوت البصيرة مستقلاً</button>
           <button type="button" class="btn btn-outline" id="clearInsightAudioBtn" style="color:#fca5a5;">🗑️ حذف صوت البصيرة</button>
         </div>
         <div id="recStatus" class="status"></div>
@@ -419,15 +430,16 @@
 
       <label>قوالب هوية سريعة</label>
       <div class="presets-4">
-        <button type="button" class="btn btn-outline" data-quick="night|rays|karaoke">خشوع ليلي</button>
-        <button type="button" class="btn btn-outline" data-quick="emerald|aurora|karaoke">بشارة زمردية</button>
-        <button type="button" class="btn btn-outline" data-quick="dawn|rays|lines">فجر هادئ</button>
-        <button type="button" class="btn btn-outline" data-quick="desert|calm|karaoke">دفء ذهبي</button>
+        <button type="button" class="btn btn-outline" data-quick="night|rays">خشوع ليلي</button>
+        <button type="button" class="btn btn-outline" data-quick="emerald|aurora">بشارة زمردية</button>
+        <button type="button" class="btn btn-outline" data-quick="dawn|rays">فجر هادئ</button>
+        <button type="button" class="btn btn-outline" data-quick="desert|calm">دفء ذهبي</button>
       </div>
 
       <label>حركة النص المتزامنة مع نطق القارئ والمعلق</label>
       <select id="textAnimSelect">
-        <option value="karaoke">تتبع الكلمات المتدرج الموزون (بدون سبق أو تأخر)</option>
+        <option value="reveal" selected>ظهور الكلمات مع النطق (توقيت تقديري)</option>
+        <option value="karaoke">تلوين الكلمات مع عرض النص كاملاً</option>
         <option value="lines">ظهور السطور التدريجي الموزون مع التلاوة</option>
         <option value="static">ثابت كلاسيكي (إضاءة القسم النشط فقط)</option>
       </select>
@@ -451,13 +463,29 @@
         <button type="button" class="theme-btn" data-theme="desert" style="background:linear-gradient(180deg,#1c1917,#78350f);">ذهبي داكن</button>
       </div>
 
+      <label>الإخراج البصري</label>
+      <select id="cinemaStyleSelect">
+        <option value="cinema" selected>سينمائي هادئ — نص مفتوح وإضاءة متحركة</option>
+        <option value="classic">التصميم الكلاسيكي — بطاقة النص السابقة</option>
+      </select>
+      <small style="display:block;color:var(--muted);margin-bottom:9px">يتغير الإخراج دون تغيير توقيت الكلمات أو اختيار القارئ أو الخلفية.</small>
+
       <label>نمط حركة الخلفية</label>
       <select id="bgMotionSelect">
         <option value="rays">أشعة نور سماوية متحركة + ذرات ضوء ذهبية</option>
         <option value="aurora">تموج لوني هادئ يتنفس مع التلاوة</option>
         <option value="calm">ذرات ضوء بطيئة فقط</option>
+        <optgroup label="مشاهد الطبيعة المتحركة">
+          <option value="nature-clouds">سحب هادئة وأفق مفتوح</option>
+          <option value="nature-rain">مطر رقيق وغيم</option>
+          <option value="nature-sea">بحر وأمواج هادئة</option>
+          <option value="nature-mountains">جبال وضباب متحرك</option>
+          <option value="nature-forest">غابة وأشجار متمايلة</option>
+          <option value="nature-sunrise">شروق ونور ذهبي</option>
+        </optgroup>
       </select>
 
+      <small style="display:block;color:var(--muted);margin-bottom:9px">مشاهد الطبيعة رسوم متحركة مدمجة، بلا تنزيل أو اتصال بخدمة خارجية. الخلفية المرفوعة لها الأولوية؛ اختر «الخلفية المدمجة» لاستعادة المشهد المختار.</small>
       <div class="row-2" style="margin-bottom:9px;">
         <label class="btn btn-outline" style="margin:0; cursor:pointer;">
           🎞️ خلفية فيديو (MP4) أو صورة
@@ -468,15 +496,16 @@
 
       <div class="row-2">
         <div class="slider-box">
-          <div class="slider-head"><span>حجم خط الآية</span><span id="ayahSizeVal">54</span></div>
+          <div class="slider-head"><span>حجم خط الآية (نسبي)</span><span id="ayahSizeVal">54</span></div>
           <input type="range" id="ayahSizeSlider" min="34" max="72" value="54" />
         </div>
         <div class="slider-box">
-          <div class="slider-head"><span>حجم خط البصيرة</span><span id="insightSizeVal">40</span></div>
+          <div class="slider-head"><span>حجم خط البصيرة (نسبي)</span><span id="insightSizeVal">40</span></div>
           <input type="range" id="insightSizeSlider" min="28" max="54" value="40" />
         </div>
       </div>
 
+      <small style="display:block;color:var(--muted);margin-bottom:9px">يتكيف حجم الخط تلقائيًا مع طول النص، مع ترك هوامش احترازية لواجهات المنصات.</small>
       <label>توقيع القناة أسفل البطاقة</label>
       <input type="text" id="brandFooterInput" value="۞  بَصِيرَةُ آيَة  ۞" />
 
@@ -548,6 +577,11 @@
     let ayahAudioUrl = null;
     let rawInsightBlob = null;
     let processedInsightUrl = null;
+    let originalInsightUrl = null;
+    let processedInsightBlob = null;
+    let voiceRevision = 0;
+    let voiceBusy = false;
+    let comparingOriginal = false;
     let currentTitleHook = 'حين تضيق بك السبل.. تذكّر هذه الآية ✨';
     let mediaRecorder = null;
     let recordedChunks = [];
@@ -583,6 +617,15 @@
     const recordInsightBtn = $('recordInsightBtn');
     const insightAudioFile = $('insightAudioFile');
     const voiceEffectSelect = $('voiceEffectSelect');
+    const compareInsightBtn = $('compareInsightBtn');
+    const downloadInsightBtn = $('downloadInsightBtn');
+    const voiceControls = ['Pitch','Clarity','Noise','Warmth'].map(k => $('voice'+k));
+    const voicePresets = {deep:[-2.5,65,35,65],radio:[-1,80,40,55],soft:[1,65,30,35],natural:[0,0,0,0]};
+    function syncVoiceLabels() {
+      voiceControls.forEach(el => { $(el.id+'Val').textContent = el.value + (el.id==='voicePitch'?'':'%'); });
+    }
+    function setVoiceControls(values) { voiceControls.forEach((el,i)=>{ el.value=values[i]; }); syncVoiceLabels(); }
+    function voiceSettings() { return voiceControls.map(el=>Number(el.value)); }
     const reciterVolSlider = $('reciterVolSlider');
     const insightVolSlider = $('insightVolSlider');
     const pauseGapSlider = $('pauseGapSlider');
@@ -599,6 +642,7 @@
     const syncOffsetVal = $('syncOffsetVal');
     const energySyncToggle = $('energySyncToggle');
     const bgMotionSelect = $('bgMotionSelect');
+    const cinemaStyleSelect = $('cinemaStyleSelect');
     const bgMediaInput = $('bgMediaInput');
     const clearBgBtn = $('clearBgBtn');
     const ayahSizeSlider = $('ayahSizeSlider');
@@ -638,12 +682,15 @@
           currentTheme = saved.theme;
           document.querySelectorAll('.theme-btn').forEach(b => b.classList.toggle('active', b.dataset.theme === currentTheme));
         }
-        if (saved.textAnim) textAnimSelect.value = saved.textAnim;
+        textAnimSelect.value = saved.vis02TextMode === true && ['reveal','karaoke','lines','static'].includes(saved.textAnim) ? saved.textAnim : 'reveal';
         if (saved.bgMotion) bgMotionSelect.value = saved.bgMotion;
+        cinemaStyleSelect.value = saved.cinemaStyle === 'classic' ? 'classic' : 'cinema';
         if (saved.ayahSize) { ayahSizeSlider.value = saved.ayahSize; ayahSizeVal.textContent = saved.ayahSize; }
         if (saved.insightSize) { insightSizeSlider.value = saved.insightSize; insightSizeVal.textContent = saved.insightSize; }
         if (saved.footer) brandFooterInput.value = saved.footer;
-        if (saved.voiceEffect) voiceEffectSelect.value = saved.voiceEffect;
+        if (saved.voiceEffect && (saved.voiceEffect === 'custom' || Object.hasOwn(voicePresets,saved.voiceEffect))) voiceEffectSelect.value = saved.voiceEffect;
+        if (voiceEffectSelect.value === 'custom' && Array.isArray(saved.voiceSettings) && saved.voiceSettings.length===4 && saved.voiceSettings.every(Number.isFinite)) setVoiceControls(saved.voiceSettings);
+        else { if(voiceEffectSelect.value==='custom') voiceEffectSelect.value='deep'; setVoiceControls(voicePresets[voiceEffectSelect.value]); }
         if (saved.syncOffset !== undefined) { syncOffsetSlider.value = saved.syncOffset; syncOffsetVal.textContent = `${Number(saved.syncOffset) > 0 ? '+' : ''}${Number(saved.syncOffset).toFixed(1)}s`; }
         if (saved.energySync !== undefined) energySyncToggle.checked = saved.energySync;
         if (saved.reciterVol) { reciterVolSlider.value = saved.reciterVol; reciterVolVal.textContent = `${saved.reciterVol}%`; }
@@ -658,11 +705,15 @@
           reciter: reciterSelect.value,
           theme: currentTheme,
           textAnim: textAnimSelect.value,
+          vis01: true,
+          vis02TextMode: true,
           bgMotion: bgMotionSelect.value,
+          cinemaStyle: cinemaStyleSelect.value,
           ayahSize: ayahSizeSlider.value,
           insightSize: insightSizeSlider.value,
           footer: brandFooterInput.value,
           voiceEffect: voiceEffectSelect.value,
+          voiceSettings: voiceSettings(),
           syncOffset: syncOffsetSlider.value,
           energySync: energySyncToggle.checked,
           reciterVol: reciterVolSlider.value,
@@ -672,6 +723,7 @@
       } catch (e) {}
     }
 
+    setVoiceControls(voicePresets.deep);
     loadPrefs();
 
     function pad3(n) { return String(n).padStart(3, '0'); }
@@ -700,11 +752,10 @@
 
     document.querySelectorAll('[data-quick]').forEach(btn => {
       btn.addEventListener('click', () => {
-        const [thKey, bgKey, animKey] = btn.dataset.quick.split('|');
+        const [thKey, bgKey] = btn.dataset.quick.split('|');
         currentTheme = thKey;
         document.querySelectorAll('.theme-btn').forEach(b => b.classList.toggle('active', b.dataset.theme === currentTheme));
         bgMotionSelect.value = bgKey;
-        textAnimSelect.value = animKey;
         savePrefs();
         drawFrame(0, 0.25, 'both', 1.0, 1.0);
       });
@@ -829,6 +880,7 @@
           if (data.current.insightText) insightText.value = data.current.insightText;
         }
         loadPrefs();
+        if (rawInsightBlob) await refreshProcessedInsightAudio();
         drawFrame(0, 0.25, 'both', 1.0, 1.0);
         updateSEO();
         alert('✅ تم استيراد النسخة الاحتياطية بنجاح.');
@@ -941,111 +993,118 @@
       return audioBufferToWavBlob(outBuf);
     }
 
-    function pitchShiftChannel(input, pitchRatio) {
-      if (Math.abs(pitchRatio - 1.0) < 0.01) return new Float32Array(input);
-      const len = input.length;
-      const output = new Float32Array(len);
-      const winSize = 2048;
-      const halfWin = winSize >> 1;
-      const hann = new Float32Array(winSize);
-      for (let i = 0; i < winSize; i++) {
-        hann[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (winSize - 1)));
+    // VOICE-01: resampling + waveform-similarity overlap-add, preserving duration.
+    // Align overlap to the signal rather than blindly adding out-of-phase grains.
+    function pitchShiftChannel(input, ratio, sr) {
+      const len=input.length;
+      if (Math.abs(ratio-1)<0.005 || len<sr*0.08) return new Float32Array(input);
+      const x=new Float32Array(Math.ceil(len/ratio));
+      for(let i=0;i<x.length;i++){const t=i*ratio,j=Math.floor(t),f=t-j; x[i]=(input[j]||0)*(1-f)+(input[j+1]||0)*f;}
+      const out=new Float32Array(len), hop=Math.round(sr*0.020), win=2*hop, search=Math.round(sr*0.012);
+      const last=Math.max(0,x.length-win); out.set(x.subarray(0,Math.min(win,len)));
+      for(let pos=hop;pos<len;pos+=hop){
+        const n=Math.min(hop,len-pos), nominal=Math.min(last,Math.round(pos/ratio));
+        let best=nominal, score=-Infinity;
+        const lo=Math.max(0,nominal-search),hi=Math.min(last,nominal+search);
+        function corr(c,step){let xy=0,xx=0,yy=0;for(let j=0;j<n;j+=step){const u=out[pos+j],v=x[c+j]||0;xy+=u*v;xx+=u*u;yy+=v*v;}return xx*yy<1e-12?-1:xy/Math.sqrt(xx*yy)-0.015*Math.abs(c-nominal)/Math.max(1,search);}
+        for(let c=lo;c<=hi;c+=8){const v=corr(c,4);if(v>score){score=v;best=c;}}
+        const center=best;score=-Infinity;
+        for(let c=Math.max(lo,center-8);c<=Math.min(hi,center+8);c++){const v=corr(c,2);if(v>score){score=v;best=c;}}
+        if(score<0.05)best=nominal;
+        for(let j=0;j<n;j++){const w=0.5-0.5*Math.cos(Math.PI*j/Math.max(1,hop-1));out[pos+j]=out[pos+j]*(1-w)+(x[best+j]||0)*w;}
+        for(let j=hop;j<win&&pos+j<len;j++)out[pos+j]=x[best+j]||0;
       }
-
-      let outPos = 0;
-      while (outPos < len) {
-        const inCenter = outPos;
-        const inStart = Math.floor(inCenter - halfWin * pitchRatio);
-        for (let i = 0; i < winSize; i++) {
-          const outIdx = outPos + i - halfWin;
-          if (outIdx < 0 || outIdx >= len) continue;
-          const srcPos = inStart + i * pitchRatio;
-          const idx0 = Math.floor(srcPos);
-          const frac = srcPos - idx0;
-          let sample = 0;
-          if (idx0 >= 0 && idx0 < len - 1) {
-            sample = input[idx0] * (1 - frac) + input[idx0 + 1] * frac;
-          } else if (idx0 >= 0 && idx0 < len) {
-            sample = input[idx0];
-          }
-          output[outIdx] += sample * hann[i];
-        }
-        outPos += halfWin;
-      }
-      return output;
+      return out;
     }
-
-    async function applyVoiceEffect(blob, effectMode) {
-      if (!blob) return null;
-      if (effectMode === 'natural') return blob;
-
-      const tempCtx = new (window.AudioContext || window.webkitAudioContext)();
-      const arr = await blob.arrayBuffer();
-      const decoded = await tempCtx.decodeAudioData(arr);
-      await tempCtx.close();
-
-      let pitchRatio = 1.0;
-      if (effectMode === 'deep') pitchRatio = 0.80;
-      else if (effectMode === 'radio') pitchRatio = 0.88;
-      else if (effectMode === 'soft') pitchRatio = 1.12;
-
-      const shiftedChannels = [];
-      for (let ch = 0; ch < decoded.numberOfChannels; ch++) {
-        shiftedChannels.push(pitchShiftChannel(decoded.getChannelData(ch), pitchRatio));
-      }
-
-      const offline = new OfflineAudioContext(decoded.numberOfChannels, decoded.length, decoded.sampleRate);
-      const buf = offline.createBuffer(decoded.numberOfChannels, decoded.length, decoded.sampleRate);
-      for (let ch = 0; ch < decoded.numberOfChannels; ch++) {
-        buf.getChannelData(ch).set(shiftedChannels[ch]);
-      }
-
-      const src = offline.createBufferSource();
-      src.buffer = buf;
-
-      const bassFilter = offline.createBiquadFilter();
-      bassFilter.type = 'lowshelf';
-      bassFilter.frequency.value = 180;
-      bassFilter.gain.value = (effectMode === 'deep' || effectMode === 'radio') ? 5.5 : 0;
-
-      const clarityFilter = offline.createBiquadFilter();
-      clarityFilter.type = 'peaking';
-      clarityFilter.frequency.value = 2800;
-      clarityFilter.gain.value = 2.5;
-
-      const comp = offline.createDynamicsCompressor();
-      comp.threshold.value = -18;
-      comp.ratio.value = 4;
-
-      src.connect(bassFilter);
-      bassFilter.connect(clarityFilter);
-      clarityFilter.connect(comp);
-      comp.connect(offline.destination);
-
-      src.start(0);
-      const rendered = await offline.startRendering();
-      return audioBufferToWavBlob(rendered);
+    // Gentle noise attenuation in low-level gaps; not a speech denoising model.
+    function attenuateQuietGaps(samples,sr,amount){
+      if(!amount)return;
+      const frame=Math.max(1,Math.round(sr*.02)),levels=[];
+      for(let i=0;i<samples.length;i+=frame){let sum=0,n=Math.min(frame,samples.length-i);for(let j=0;j<n;j++)sum+=samples[i+j]**2;levels.push(Math.sqrt(sum/n));}
+      const sorted=levels.slice().sort((a,b)=>a-b),floor=sorted[Math.floor(sorted.length*.15)]||0, speech=sorted[Math.floor(sorted.length*.8)]||0;
+      if(floor<=0 || floor>speech*.25)return;
+      const threshold=Math.min(floor*2.2,speech*.10), minGain=1-amount*.007;let gain=1;
+      for(let i=0;i<samples.length;i++){const level=levels[Math.floor(i/frame)],target=level<threshold?minGain:1;gain+=(target-gain)*(target>gain?.012:.001);samples[i]*=gain;}
     }
-
-    async function refreshProcessedInsightAudio() {
-      if (!rawInsightBlob) return;
-      showStatus(recStatus, '⏳ جاري تطبيق فلتر تغيير الصوت...', '');
-      try {
-        const outBlob = await applyVoiceEffect(rawInsightBlob, voiceEffectSelect.value);
-        if (processedInsightUrl) URL.revokeObjectURL(processedInsightUrl);
-        processedInsightUrl = URL.createObjectURL(outBlob);
-        insightPlayer.src = processedInsightUrl;
-        insightAudioControls.style.display = 'block';
-        showStatus(recStatus, '✅ صوت البصيرة جاهز! اضغط التشغيل أعلاه لسماع النتيجة بعد التعديل.', 'ok');
-      } catch (e) {
-        showStatus(recStatus, '⚠️ تعذر معالجة الصوت: ' + e.message, 'err');
-      }
+    function normalizeNarration(buffer){
+      let peak=0,sum=0,count=0;
+      for(let ch=0;ch<buffer.numberOfChannels;ch++){const a=buffer.getChannelData(ch);for(let i=0;i<a.length;i++){const v=a[i];if(!Number.isFinite(v))throw Error('عينة صوت غير صالحة');peak=Math.max(peak,Math.abs(v));if(Math.abs(v)>.01){sum+=v*v;count++;}}}
+      if(!count||peak<.0001)return;
+      const gain=Math.min(2.5,.74/peak,.14/Math.sqrt(sum/count));
+      for(let ch=0;ch<buffer.numberOfChannels;ch++){const a=buffer.getChannelData(ch);for(let i=0;i<a.length;i++)a[i]*=gain;}
     }
-
-    voiceEffectSelect.addEventListener('change', () => {
-      savePrefs();
-      if (rawInsightBlob) refreshProcessedInsightAudio();
+    async function applyVoiceEffect(blob, mode, settings){
+      if(!blob || mode==='natural')return blob;
+      const [pitch,clarity,noise,warmth]=settings;
+      const ctx=new (window.AudioContext||window.webkitAudioContext)();let decoded;
+      try{decoded=await ctx.decodeAudioData(await blob.arrayBuffer());}finally{await ctx.close();}
+      if(decoded.duration>300)throw Error('حد المعالجة التجريبية خمس دقائق للتسجيل الواحد.');
+      const sr=decoded.sampleRate, len=decoded.length, pad=Math.ceil(sr*.02);
+      const offline=new OfflineAudioContext(decoded.numberOfChannels,len+pad,sr);
+      const buf=offline.createBuffer(decoded.numberOfChannels,len,sr);
+      for(let ch=0;ch<decoded.numberOfChannels;ch++){const data=pitchShiftChannel(decoded.getChannelData(ch),2**(pitch/12),sr);attenuateQuietGaps(data,sr,noise);buf.getChannelData(ch).set(data);}
+      const src=offline.createBufferSource();src.buffer=buf;
+      const high=offline.createBiquadFilter();high.type='highpass';high.frequency.value=75;high.Q.value=.707;
+      const bass=offline.createBiquadFilter();bass.type='lowshelf';bass.frequency.value=180;bass.gain.value=warmth*.035;
+      const mud=offline.createBiquadFilter();mud.type='peaking';mud.frequency.value=350;mud.Q.value=1;mud.gain.value=-1.5;
+      const presence=offline.createBiquadFilter();presence.type='peaking';presence.frequency.value=2800;presence.Q.value=.85;presence.gain.value=clarity*.035;
+      const comp=offline.createDynamicsCompressor();comp.threshold.value=-22;comp.knee.value=18;comp.ratio.value=2.5;comp.attack.value=.004;comp.release.value=.15;
+      src.connect(high).connect(bass).connect(mud).connect(presence).connect(comp).connect(offline.destination);
+      src.start();const rendered=await offline.startRendering();
+      // DynamicsCompressor has lookahead; trim the fixed 6 ms latency, keep length.
+      const result=offline.createBuffer(decoded.numberOfChannels,len,sr),offset=Math.round(sr*.006);
+      for(let ch=0;ch<result.numberOfChannels;ch++)result.getChannelData(ch).set(rendered.getChannelData(ch).subarray(offset,offset+len));
+      normalizeNarration(result);return audioBufferToWavBlob(result);
+    }
+    function clearVoiceUrls(){
+      insightPlayer.pause();insightPlayer.removeAttribute('src');insightPlayer.load();
+      if(processedInsightUrl)URL.revokeObjectURL(processedInsightUrl);
+      if(originalInsightUrl)URL.revokeObjectURL(originalInsightUrl);
+      processedInsightUrl=null;originalInsightUrl=null;processedInsightBlob=null;comparingOriginal=false;
+      compareInsightBtn.textContent='سماع التسجيل الأصلي للمقارنة';
+    }
+    async function refreshProcessedInsightAudio(){
+      if(!rawInsightBlob)return;
+      const rev=++voiceRevision,blob=rawInsightBlob,mode=voiceEffectSelect.value,settings=voiceSettings();
+      voiceBusy=true;clearVoiceUrls();insightAudioControls.style.display='none';
+      showStatus(recStatus,'⏳ جاري معالجة صوت البصيرة...', '');
+      try{
+        const output=await applyVoiceEffect(blob,mode,settings);
+        if(rev!==voiceRevision)return;
+        processedInsightBlob=output;processedInsightUrl=URL.createObjectURL(output);originalInsightUrl=URL.createObjectURL(blob);
+        insightPlayer.src=processedInsightUrl;insightAudioControls.style.display='block';
+        showStatus(recStatus,'✅ الصوت المعدل جاهز. قارن بالأصلي قبل اعتماد الفيديو.','ok');
+      }catch(e){if(rev===voiceRevision)showStatus(recStatus,'⚠️ تعذر معالجة الصوت: '+e.message+' — جرّب الصوت الطبيعي أو أعد التسجيل.','err');}
+      finally{if(rev===voiceRevision)voiceBusy=false;}
+    }
+    voiceEffectSelect.addEventListener('change',()=>{
+      if(voiceEffectSelect.value!=='custom')setVoiceControls(voicePresets[voiceEffectSelect.value]);
+      else $('voiceAdvanced').open=true;
+      savePrefs();if(rawInsightBlob)refreshProcessedInsightAudio();
     });
+    voiceControls.forEach(el=>{
+      el.addEventListener('input',()=>{voiceEffectSelect.value='custom';syncVoiceLabels();});
+      el.addEventListener('change',()=>{savePrefs();if(rawInsightBlob)refreshProcessedInsightAudio();});
+    });
+    compareInsightBtn.addEventListener('click',()=>{
+      if(!processedInsightUrl||!originalInsightUrl||voiceBusy)return;
+      insightPlayer.pause();comparingOriginal=!comparingOriginal;
+      insightPlayer.src=comparingOriginal?originalInsightUrl:processedInsightUrl;
+      compareInsightBtn.textContent=comparingOriginal?'العودة إلى الصوت المعدل':'سماع التسجيل الأصلي للمقارنة';
+      showStatus(recStatus,comparingOriginal?'معاينة الأصل فقط؛ الفيديو سيستخدم النسخة المعدلة.':'✅ معاينة الصوت المعدل الجاهز للفيديو.','ok');
+    });
+    downloadInsightBtn.addEventListener('click',()=>{
+      if(voiceBusy||isRecording||!processedInsightBlob||!processedInsightUrl)return;
+      const mime=processedInsightBlob.type.split(';')[0].toLowerCase();
+      const types={'audio/wav':'wav','audio/x-wav':'wav','audio/wave':'wav','audio/webm':'webm','audio/ogg':'ogg','audio/mpeg':'mp3','audio/mp4':'m4a','audio/aac':'aac','audio/flac':'flac','audio/x-m4a':'m4a','video/mp4':'mp4','video/webm':'webm'};
+      const originalExt=processedInsightBlob.name?.match(/\.([a-z0-9]{1,5})$/i)?.[1]?.toLowerCase();
+      const ext=types[mime] || (['wav','webm','ogg','mp3','m4a','aac','flac','mp4'].includes(originalExt)?originalExt:'bin');
+      const a=document.createElement('a');a.href=processedInsightUrl;
+      a.download='basiirat-ayah-insight-'+new Date().toISOString().replace(/[:.]/g,'-')+'.'+ext;
+      document.body.appendChild(a);a.click();a.remove();
+      showStatus(recStatus,'✅ تم طلب تنزيل صوت البصيرة المستقل؛ دون التلاوة أو الفيديو.','ok');
+    });
+    function voiceReadyForVideo(){return !isRecording&&!voiceBusy&&(!rawInsightBlob||!!processedInsightUrl);}
 
     recordInsightBtn.addEventListener('click', async () => {
       if (!isRecording) {
@@ -1053,13 +1112,17 @@
           const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
           recordedChunks = [];
           mediaRecorder = new MediaRecorder(stream);
+          ++voiceRevision; voiceBusy=false; rawInsightBlob=null; clearVoiceUrls(); insightAudioControls.style.display='none';
           mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recordedChunks.push(e.data); };
           mediaRecorder.onstop = async () => {
             stream.getTracks().forEach(t => t.stop());
             rawInsightBlob = new Blob(recordedChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+            insightAudioFile.disabled = false;
+            recordInsightBtn.disabled = false;
             await refreshProcessedInsightAudio();
           };
           mediaRecorder.start();
+          insightAudioFile.disabled = true;
           isRecording = true;
           recordInsightBtn.textContent = '⏹️ إيقاف التسجيل الآن';
           recordInsightBtn.className = 'btn btn-red rec-pulse';
@@ -1071,22 +1134,20 @@
         isRecording = false;
         recordInsightBtn.textContent = '🎙️ إعادة التسجيل بصوتي';
         recordInsightBtn.className = 'btn btn-outline';
-        if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+        if (mediaRecorder && mediaRecorder.state !== 'inactive') { voiceBusy=true; recordInsightBtn.disabled=true; mediaRecorder.stop(); }
       }
     });
 
     insightAudioFile.addEventListener('change', async (e) => {
       const file = e.target.files[0];
-      if (!file) return;
+      if (!file || isRecording) return;
       rawInsightBlob = file;
       await refreshProcessedInsightAudio();
     });
 
     clearInsightAudioBtn.addEventListener('click', () => {
-      rawInsightBlob = null;
-      if (processedInsightUrl) URL.revokeObjectURL(processedInsightUrl);
-      processedInsightUrl = null;
-      insightPlayer.src = '';
+      ++voiceRevision; voiceBusy=false; rawInsightBlob = null;
+      clearVoiceUrls();
       insightAudioFile.value = '';
       insightAudioControls.style.display = 'none';
       recStatus.className = 'status';
@@ -1179,7 +1240,7 @@
       });
     });
 
-    [textAnimSelect, bgMotionSelect, waveToggle, energySyncToggle].forEach(el => {
+    [textAnimSelect, bgMotionSelect, cinemaStyleSelect, waveToggle, energySyncToggle].forEach(el => {
       el.addEventListener('change', () => {
         savePrefs();
         drawFrame(0, 0.25, 'both', 1.0, 1.0);
@@ -1261,6 +1322,47 @@
       drawFrame(0, 0.25, 'both', 1.0, 1.0);
     });
 
+    function silentReadingDuration(text) {
+      const count = text.trim().split(/\s+/).filter(Boolean).length;
+      return count ? Math.max(3, count / 2.5) : 0;
+    }
+
+    async function buildRevealClock(audioCtx, url) {
+      if (textAnimSelect.value !== 'reveal' || !energySyncToggle.checked || !url) return null;
+      try {
+        const response = await fetch(url);
+        if (!response.ok) return null;
+        const buffer = await audioCtx.decodeAudioData(await response.arrayBuffer());
+        const step = Math.max(1, Math.round(buffer.sampleRate * 0.025));
+        const samples = buffer.getChannelData(0);
+        const levels = [];
+        let peak = 0;
+        for (let i = 0; i < samples.length; i += step) {
+          let sum = 0, n = 0;
+          for (let j = i; j < Math.min(samples.length, i + step); j += 4) { sum += samples[j] * samples[j]; n++; }
+          const rms = Math.sqrt(sum / Math.max(1, n));
+          levels.push(rms); peak = Math.max(peak, rms);
+        }
+        const threshold = Math.max(0.001, peak * 0.035);
+        const cumulative = [0];
+        for (let i = 0; i < levels.length; i++) {
+          const active = Math.max(levels[i-1] || 0, levels[i], levels[i+1] || 0) >= threshold;
+          cumulative.push(cumulative[i] + (active ? 1 : 0));
+        }
+        const total = cumulative[cumulative.length - 1];
+        return total ? { cumulative, total, step: step / buffer.sampleRate } : null;
+      } catch (_) { return null; }
+    }
+
+    function revealProgress(clock, time, duration) {
+      if (time <= 0) return 0;
+      if (!clock) return Math.min(0.999, time / Math.max(0.1, duration));
+      const pos = Math.min(clock.cumulative.length - 1, time / clock.step);
+      const i = Math.floor(pos), f = pos - i;
+      const value = clock.cumulative[i] + f * ((clock.cumulative[i+1] ?? clock.cumulative[i]) - clock.cumulative[i]);
+      return Math.min(0.999, value / clock.total);
+    }
+
     function computeWordWeight(word) {
       const cleanLen = word.replace(/[\u064B-\u065F\u0670﴿﴾۝]/g, '').length;
       const longVowels = (word.match(/[اويىٰ]/g) || []).length;
@@ -1287,7 +1389,8 @@
 
         for (let i = 1; i < rawWords.length; i++) {
           const testStr = [...currentWords, rawWords[i]].join(' ');
-          if (context.measureText(testStr).width <= maxWidth) {
+          const splitWidth = [...currentWords, rawWords[i]].reduce((sum,w)=>sum+context.measureText(w).width,0) + currentWords.length*context.measureText(' ').width;
+          if (Math.max(context.measureText(testStr).width, splitWidth) <= maxWidth) {
             currentWords.push(rawWords[i]);
           } else {
             const lineStartW = cumulativeWeight;
@@ -1362,11 +1465,12 @@
         currentActiveWordIdx = linesData.wordWeights.length - 1;
       }
 
+      if (mode === 'reveal' && clampedProg <= 0) return;
       linesData.lines.forEach((lineObj) => {
         const lineIdx = linesData.lines.indexOf(lineObj);
         const y = startY + lineIdx * lineH + fontSize;
 
-        if (!isSectionActive || mode === 'static') {
+        if (mode !== 'reveal' && (!isSectionActive || mode === 'static')) {
           ctx.globalAlpha = isSectionActive ? 1.0 : 0.62;
           ctx.fillStyle = baseColor;
           ctx.textAlign = 'center';
@@ -1401,13 +1505,18 @@
           const isCurrent = (globalWIdx === currentActiveWordIdx) && clampedProg < 0.999;
           const isSpoken = activeWeightPos >= localAccW + wWeight * 0.25;
 
+          if (mode === 'reveal' && globalWIdx > currentActiveWordIdx) {
+            localAccW += wWeight;
+            cursorX -= (wWidth + spaceW);
+            return;
+          }
           ctx.save();
           if (isCurrent) {
             ctx.fillStyle = highlightColor;
             ctx.shadowColor = highlightColor;
             ctx.shadowBlur = 18;
             ctx.fillText(word, cursorX, y - 4);
-          } else if (isSpoken) {
+          } else if (isSpoken || mode === 'reveal') {
             ctx.fillStyle = highlightColor;
             ctx.fillText(word, cursorX, y);
           } else {
@@ -1421,6 +1530,194 @@
           cursorX -= (wWidth + spaceW);
         });
       });
+    }
+
+    // VIS-02: fit the full text once, keeping word positions fixed during reveal.
+    function fitVideoTextLayout(context, ayah, insight, ayahBase, insightBase, showWave) {
+      const cardX=54, cardW=846, centerX=cardX+cardW/2, innerMaxW=cardW-88;
+      const safeTop=164, safeBottom=1536, maxH=safeBottom-safeTop;
+      const headerH=94, refH=62, dividerH=48, badgeH=66, waveH=showWave?70:0, padV=52;
+      const fixedH=2*padV+headerH+refH+dividerH+badgeH+waveH;
+      function section(text,size,weight,family,spacing) {
+        const fontStr=weight+' '+size+'px '+family;
+        context.font=fontStr;
+        const linesData=buildWrappedLines(context,text,innerMaxW);
+        const widest=linesData.lines.reduce((max,line)=>Math.max(max,context.measureText(line.words.join(' ')).width,line.words.reduce((sum,w)=>sum+context.measureText(w).width,0)+Math.max(0,line.words.length-1)*context.measureText(' ').width),0);
+        const lineH=size*spacing;
+        return {size,fontStr,linesData,lineH,height:linesData.lines.length*lineH,widest};
+      }
+      let a,i,totalCardH;
+      // Search from the largest useful size downward; never truncate or change the text.
+      for(let n=175;n>=1;n--) {
+        const scale=n/100;
+        a=section(ayah,Math.max(1,Math.floor(ayahBase*scale)),700,'"Amiri", serif',1.72);
+        i=section(insight,Math.max(1,Math.floor(insightBase*scale)),600,'"Cairo", sans-serif',1.55);
+        totalCardH=fixedH+a.height+i.height;
+        if(totalCardH<=maxH && a.widest<=innerMaxW && i.widest<=innerMaxW) break;
+      }
+      const cardY=safeTop+Math.max(0,(maxH-totalCardH)/2);
+      return {cardX,cardW,centerX,innerMaxW,cardY,totalCardH,headerH,refH,dividerH,badgeH,waveH,padV,a,i};
+    }
+
+    // VIS-03: presentation-only layers. Text layout and timing remain unchanged.
+    function drawCinemaAtmosphere(ctx, t, phase, th, layout) {
+      const W=1080,H=1920,cx=layout.centerX;
+      const time=Number.isFinite(t)?Math.max(0,t):0;
+      const cy=layout.cardY+layout.totalCardH/2;
+      ctx.save();
+      // Slow, spatially separated light layers, no flashing or audio-driven exposure.
+      const x1=cx+Math.sin(time*0.17)*115, y1=235+Math.cos(time*0.13)*48;
+      const light=ctx.createRadialGradient(x1,y1,0,x1,y1,660);
+      light.addColorStop(0,th.glow);
+      light.addColorStop(1,'rgba(0,0,0,0)');
+      ctx.fillStyle=light;ctx.fillRect(0,0,W,H);
+      const x2=cx+Math.cos(time*0.12+1)*150, y2=1680+Math.sin(time*0.15)*55;
+      const warm=ctx.createRadialGradient(x2,y2,0,x2,y2,530);
+      warm.addColorStop(0,'rgba(251,191,36,0.13)');
+      warm.addColorStop(1,'rgba(251,191,36,0)');
+      ctx.fillStyle=warm;ctx.fillRect(0,0,W,H);
+      // Full-width feathered dark veil replaces the hard-edged opaque card.
+      const top=Math.max(0,layout.cardY-150),bottom=Math.min(H,layout.cardY+layout.totalCardH+150);
+      const veil=ctx.createLinearGradient(0,top,0,bottom);
+      const h=Math.max(1,bottom-top);
+      const a=Math.max(0,Math.min(0.49,(layout.cardY-top)/h));
+      const b=Math.max(a,Math.min(1,(layout.cardY+layout.totalCardH-top)/h));
+      veil.addColorStop(0,'rgba(3,7,16,0)');
+      veil.addColorStop(a,'rgba(3,7,16,0.86)');
+      veil.addColorStop(b,'rgba(3,7,16,0.86)');
+      veil.addColorStop(1,'rgba(3,7,16,0)');
+      ctx.fillStyle=veil;ctx.fillRect(0,top,W,h);
+      // Keep all ornamental motion in the surrounding safe space, away from text.
+      const ornaments=[{y:Math.max(84,layout.cardY-66),r:29},{y:Math.min(1620,layout.cardY+layout.totalCardH+65),r:23}];
+      ctx.strokeStyle=th.accent;
+      ctx.lineWidth=1.6;
+      for(let k=0;k<ornaments.length;k++){
+        const o=ornaments[k];ctx.save();ctx.translate(cx,o.y);
+        ctx.rotate((k===0?1:-1)*time*0.045);
+        ctx.globalAlpha=0.3;
+        for(let j=0;j<2;j++){
+          ctx.save();ctx.rotate(j*Math.PI/4);ctx.strokeRect(-o.r,-o.r,o.r*2,o.r*2);ctx.restore();
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    function drawCinemaAccent(ctx,t,phase,ayahProg,insightProg,th,layout) {
+      // Draw a restrained phase indicator away from words. No text or audio changes.
+      const p=phase==='ayah'?ayahProg:phase==='insight'?insightProg:1;
+      const progress=Math.max(0,Math.min(1,Number.isFinite(p)?p:0));
+      const cx=layout.centerX,y=layout.cardY+layout.totalCardH-17;
+      ctx.save();
+      ctx.strokeStyle=th.accent;ctx.lineCap='round';ctx.lineWidth=2;
+      ctx.globalAlpha=0.24;
+      ctx.beginPath();ctx.moveTo(cx-116,y);ctx.lineTo(cx+116,y);ctx.stroke();
+      ctx.globalAlpha=0.7;
+      if(progress>0){ctx.beginPath();ctx.moveTo(cx+116,y);ctx.lineTo(cx+116-232*progress,y);ctx.stroke();}
+      ctx.restore();
+    }
+
+    // VIS-04.1: original, deterministic procedural landscapes. No audio, network or assets.
+    const NATURE_SCENES = Object.freeze(['nature-clouds','nature-rain','nature-sea','nature-mountains','nature-forest','nature-sunrise']);
+    function drawNatureScene(c, name, time, W=1080, H=1920) {
+      const t=Number.isFinite(time)?Math.max(0,time):0;
+      const mod=(v,m)=>((v%m)+m)%m;
+      const noise=n=>mod(Math.sin(n*127.1+311.7)*43758.5453,1);
+      const palette={
+        'nature-clouds':['#173b58','#6a9eb0','#c5b7a0'],
+        'nature-rain':['#142637','#36525d','#72908d'],
+        'nature-sea':['#142e4c','#7399aa','#e2b28a'],
+        'nature-mountains':['#202f48','#647a92','#bcc8c4'],
+        'nature-forest':['#102f32','#547a62','#c1c7a0'],
+        'nature-sunrise':['#343451','#c17b69','#f4d19a']
+      }[name];
+      if(!palette)return false;
+      function gradient(x0,y0,x1,y1,stops){const g=c.createLinearGradient(x0,y0,x1,y1);for(const [p,col] of stops)g.addColorStop(p,col);return g}
+      function sky(){c.fillStyle=gradient(0,0,0,H,[[0,palette[0]],[.46,palette[1]],[.72,palette[2]],[1,palette[1]]]);c.fillRect(0,0,W,H)}
+      function cloud(x,y,s,alpha){
+        // Soft overlapping ellipses, slowly drifting, deterministic positions.
+        c.save();c.translate(x,y);c.scale(s,s);c.globalAlpha=alpha;
+        c.fillStyle='#e4e7df';c.beginPath();
+        c.moveTo(-180,25);c.bezierCurveTo(-220,-10,-145,-67,-84,-52);
+        c.bezierCurveTo(-65,-122,46,-128,79,-55);
+        c.bezierCurveTo(164,-75,219,-18,180,23);
+        c.bezierCurveTo(93,53,-111,58,-180,25);c.fill();
+        c.fillStyle='#8da5ad';c.globalAlpha=alpha*.32;c.beginPath();c.ellipse(0,25,174,24,0,0,Math.PI*2);c.fill();
+        c.restore();
+      }
+      function clouds(count,baseY,alpha,seed=0){
+        for(let i=0;i<count;i++){
+          const x=mod(noise(i+seed+3)*(W+700)+t*(7+i%3*3),W+700)-350;
+          cloud(x,baseY+noise(i+seed+17)*440,.7+noise(i+seed+8)*.9,alpha*(.55+noise(i+seed+25)*.45));
+        }
+      }
+      function ridge(base,amp,seed,color,drift=0,snow=false){
+        const pts=[];
+        for(let j=0;j<=12;j++){let x=-90+j*(W+180)/12;let shape=.22+.78*noise(j+seed);pts.push([x,base-amp*shape+Math.sin(t*.09+j)*drift]);}
+        c.fillStyle=color;c.beginPath();c.moveTo(-90,H);
+        for(const [x,y] of pts)c.lineTo(x,y);
+        c.lineTo(W+90,H);c.closePath();c.fill();
+        if(snow){c.fillStyle='rgba(213,226,228,.6)';for(let j=1;j<pts.length-1;j++){
+          const [x,y]=pts[j];if(y<pts[j-1][1]&&y<pts[j+1][1]){
+            const d=Math.min(62,(pts[j-1][1]-y)*.35,(pts[j+1][1]-y)*.35);
+            c.beginPath();c.moveTo(x,y);c.lineTo(x-25,y+d);c.lineTo(x,y+d*.65);c.lineTo(x+24,y+d);c.closePath();c.fill();
+          }
+        }}
+      }
+      function mist(y,alpha){const g=c.createLinearGradient(0,y-95,0,y+95);g.addColorStop(0,'rgba(190,209,211,0)');g.addColorStop(.5,'rgba(190,209,211,'+alpha+')');g.addColorStop(1,'rgba(190,209,211,0)');c.fillStyle=g;c.fillRect(0,y-95,W,190)}
+      function pine(x,y,h,color,sway){
+        c.save();c.translate(x,y);c.rotate(sway);
+        c.fillStyle=color;c.fillRect(-h*.025,-h*.28,h*.05,h*.29);
+        for(let j=0;j<4;j++){const top=-h+j*h*.19,w=h*(.13+j*.05);
+          c.beginPath();c.moveTo(0,top);c.lineTo(-w,top+h*.43);c.lineTo(w,top+h*.43);c.closePath();c.fill();
+        }c.restore();
+      }
+      function sun(x,y,r){
+        const g=c.createRadialGradient(x,y,0,x,y,r*4);
+        g.addColorStop(0,'rgba(255,228,156,.72)');g.addColorStop(.24,'rgba(255,207,130,.35)');g.addColorStop(1,'rgba(255,194,104,0)');
+        c.fillStyle=g;c.fillRect(x-r*4,y-r*4,r*8,r*8);
+        c.fillStyle='#ffe2a1';c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();
+      }
+      c.save();sky();
+      switch(name){
+        case 'nature-clouds':
+          clouds(7,100,.64,10);clouds(5,560,.31,54);
+          ridge(1685,210,32,'#5e7c80');ridge(1850,145,58,'#324f57');
+          break;
+        case 'nature-rain':
+          clouds(8,30,.34,80);ridge(1590,320,52,'#4c686a');ridge(1810,260,77,'#243f45');
+          mist(1420+Math.sin(t*.19)*65,.31);
+          c.lineWidth=1.6;c.strokeStyle='rgba(212,234,238,.36)';c.beginPath();
+          for(let j=0;j<95;j++){const x=mod(noise(j+400)*(W+100)+t*32,W+100)-50;const y=mod(noise(j+740)*H+t*(220+noise(j)*130),H+80)-40;const len=16+noise(j+960)*26;c.moveTo(x,y);c.lineTo(x+len*.22,y+len)}c.stroke();
+          break;
+        case 'nature-sea':{
+          clouds(5,95,.36,110);const horizon=1050;
+          c.fillStyle=gradient(0,horizon,0,H,[[0,'#477d94'],[.5,'#245b72'],[1,'#12374d']]);c.fillRect(0,horizon,W,H-horizon);
+          for(let j=0;j<12;j++){
+            const y=horizon+35+j*77+Math.sin(t*.5+j)*13;
+            c.strokeStyle='rgba(190,225,224,'+(.11+j*.012)+')';c.lineWidth=1.5+j*.27;c.beginPath();
+            for(let x=-30;x<=W+30;x+=30){const v=y+Math.sin(x/(83+j*7)+t*.75+j)* (3+j*.8);if(x===-30)c.moveTo(x,v);else c.lineTo(x,v)}c.stroke();
+          }break;}
+        case 'nature-mountains':
+          clouds(6,80,.43,200);ridge(1340,570,111,'#8195a1',0,true);
+          ridge(1580,420,140,'#4b6577');mist(1390+Math.sin(t*.14)*60,.37);
+          ridge(1810,330,180,'#283f51');mist(1620+Math.cos(t*.12)*55,.23);
+          break;
+        case 'nature-forest':
+          clouds(5,90,.26,230);ridge(1480,280,220,'#57766a');ridge(1780,390,250,'#34584c');
+          for(let j=0;j<16;j++){const x=j*(W/15),h=190+noise(j+222)*250;pine(x,1730+noise(j+99)*90,h,'#284d42',Math.sin(t*.45+j)*.018)}
+          mist(1550+Math.sin(t*.12)*55,.24);
+          for(let j=0;j<9;j++){const x=j*(W/8),h=280+noise(j+900)*330;pine(x,H+20,h,'#15362f',Math.sin(t*.4+j)*.025)}
+          break;
+        case 'nature-sunrise':
+          sun(W*.47,790-Math.min(t,90)*.8,94);clouds(6,135,.38,330);
+          ridge(1450,390,310,'#79636c');ridge(1710,300,350,'#554754');ridge(1910,210,370,'#343846');
+          mist(1370+Math.sin(t*.1)*30,.18);
+          break;
+      }
+      // Gentle contrast over the entire frame, with the existing VIS-03 veil on top.
+      c.fillStyle=gradient(0,0,0,H,[[0,'rgba(3,10,20,.12)'],[.48,'rgba(3,10,20,.20)'],[1,'rgba(3,10,20,.18)']]);c.fillRect(0,0,W,H);
+      c.restore();return true;
     }
 
     function drawFrame(t, audioLevel = 0.2, activePhase = 'both', ayahProg = 1.0, insightProg = 1.0) {
@@ -1443,6 +1740,8 @@
         ctx.drawImage(customBgImg, (W - iw) / 2, (H - ih) / 2, iw, ih);
         ctx.fillStyle = 'rgba(5, 8, 17, 0.36)';
         ctx.fillRect(0, 0, W, H);
+      } else if (NATURE_SCENES.includes(bgMotion)) {
+        drawNatureScene(ctx,bgMotion,t,W,H);
       } else {
         const grad = ctx.createLinearGradient(0, 0, 0, H);
         grad.addColorStop(0, th.top);
@@ -1495,45 +1794,32 @@
       }
 
       const refLabel = getRefString();
-      const cardW = 945;
-      const cardX = (W - cardW) / 2;
-      const innerMaxW = cardW - 96;
+      const key=JSON.stringify([ayahText.value,insightText.value,ayahSizeSlider.value,insightSizeSlider.value,waveToggle.checked,document.fonts.status]);
+      if(!fitVideoTextLayout.cache || fitVideoTextLayout.cache.key!==key) {
+        fitVideoTextLayout.cache={key,value:fitVideoTextLayout(ctx,ayahText.value.trim(),insightText.value.trim(),Number(ayahSizeSlider.value)||54,Number(insightSizeSlider.value)||40,waveToggle.checked)};
+      }
+      const {cardX,cardW,centerX,innerMaxW,cardY,totalCardH,headerH,refH,dividerH,badgeH,padV,a,i}=fitVideoTextLayout.cache.value;
+      const {size:ayahFontSize,fontStr:ayahFontStr,linesData:ayahLinesData,lineH:ayahLineH}=a;
+      const {size:insightFontSize,fontStr:insightFontStr,linesData:insightLinesData,lineH:insightLineH}=i;
 
-      const ayahFontSize = Number(ayahSizeSlider.value) || 54;
-      const ayahFontStr = `700 ${ayahFontSize}px "Amiri", serif`;
-      ctx.font = ayahFontStr;
-      const ayahLinesData = buildWrappedLines(ctx, ayahText.value.trim(), innerMaxW);
-      const ayahLineH = ayahFontSize * 1.62;
+      if (cinemaStyleSelect.value === 'cinema') {
+        drawCinemaAtmosphere(ctx,t,activePhase,th,fitVideoTextLayout.cache.value);
+        drawCinemaAccent(ctx,t,activePhase,ayahProg,insightProg,th,fitVideoTextLayout.cache.value);
+      } else {
+        ctx.save();
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+        ctx.shadowBlur = 48;
+        ctx.shadowOffsetY = 18;
+        roundRect(ctx, cardX, cardY, cardW, totalCardH, 38);
+        ctx.fillStyle = 'rgba(6, 10, 20, 0.91)';
+        ctx.fill();
+        ctx.restore();
 
-      const insightFontSize = Number(insightSizeSlider.value) || 40;
-      const insightFontStr = `600 ${insightFontSize}px "Cairo", sans-serif`;
-      ctx.font = insightFontStr;
-      const insightLinesData = buildWrappedLines(ctx, insightText.value.trim(), innerMaxW);
-      const insightLineH = insightFontSize * 1.54;
-
-      const headerH = 88;
-      const refH = 58;
-      const dividerH = 48;
-      const badgeH = 62;
-      const waveH = waveToggle.checked ? 64 : 0;
-      const padV = 64;
-
-      const totalCardH = padV + headerH + (ayahLinesData.lines.length * ayahLineH) + refH + dividerH + badgeH + (insightLinesData.lines.length * insightLineH) + waveH + padV;
-      const cardY = Math.max(180, (H - totalCardH) / 2);
-
-      ctx.save();
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
-      ctx.shadowBlur = 48;
-      ctx.shadowOffsetY = 18;
-      roundRect(ctx, cardX, cardY, cardW, totalCardH, 38);
-      ctx.fillStyle = 'rgba(6, 10, 20, 0.91)';
-      ctx.fill();
-      ctx.restore();
-
-      roundRect(ctx, cardX, cardY, cardW, totalCardH, 38);
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(234, 179, 8, 0.6)';
-      ctx.stroke();
+        roundRect(ctx, cardX, cardY, cardW, totalCardH, 38);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(234, 179, 8, 0.6)';
+        ctx.stroke();
+      }
 
       let curY = cardY + padV;
       ctx.textAlign = 'center';
@@ -1541,13 +1827,13 @@
 
       ctx.font = '800 33px "Cairo", sans-serif';
       ctx.fillStyle = th.accent;
-      ctx.fillText(brandFooterInput.value.trim() || '۞  بَصِيرَةُ آيَة  ۞', W / 2, curY + 28);
+      ctx.fillText(brandFooterInput.value.trim() || '۞  بَصِيرَةُ آيَة  ۞', centerX, curY + 28, innerMaxW);
       curY += headerH;
 
       const animMode = textAnimSelect.value;
       const isAyahActive = (activePhase === 'ayah' || activePhase === 'both');
       drawAnimatedArabicLines(
-        ctx, ayahLinesData, W / 2, curY, ayahLineH, ayahFontSize, ayahFontStr,
+        ctx, ayahLinesData, centerX, curY, ayahLineH, ayahFontSize, ayahFontStr,
         animMode, ayahProg, '#ffffff', '#fde047', isAyahActive
       );
       curY += ayahLinesData.lines.length * ayahLineH;
@@ -1555,27 +1841,27 @@
       ctx.font = '700 30px "Cairo", sans-serif';
       ctx.fillStyle = '#cbd5e1';
       ctx.textAlign = 'center';
-      ctx.fillText(refLabel, W / 2, curY + 32);
+      ctx.fillText(refLabel, centerX, curY + 32, innerMaxW);
       curY += refH;
 
       ctx.strokeStyle = 'rgba(234, 179, 8, 0.45)';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.moveTo(W / 2 - 180, curY + 18);
-      ctx.lineTo(W / 2 + 180, curY + 18);
+      ctx.moveTo(centerX - 180, curY + 18);
+      ctx.lineTo(centerX + 180, curY + 18);
       ctx.stroke();
       curY += dividerH;
 
       ctx.font = '800 34px "Cairo", sans-serif';
       ctx.fillStyle = th.accent;
       ctx.textAlign = 'center';
-      ctx.fillText('بصيرة الآية:', W / 2, curY + 34);
+      if (textAnimSelect.value !== 'reveal' || activePhase !== 'ayah') ctx.fillText('بصيرة الآية:', centerX, curY + 34);
       curY += badgeH;
 
       const isInsightActive = (activePhase === 'insight' || activePhase === 'both');
       drawAnimatedArabicLines(
-        ctx, insightLinesData, W / 2, curY, insightLineH, insightFontSize, insightFontStr,
-        animMode, insightProg, '#f8fafc', '#fde047', isInsightActive
+        ctx, insightLinesData, centerX, curY, insightLineH, insightFontSize, insightFontStr,
+        animMode, animMode === 'reveal' && activePhase === 'ayah' ? 0 : insightProg, '#f8fafc', '#fde047', isInsightActive
       );
       curY += insightLinesData.lines.length * insightLineH;
 
@@ -1585,7 +1871,7 @@
         const barW = 7;
         const gap = 8;
         const totalWaveW = bars * (barW + gap) - gap;
-        const startX = (W - totalWaveW) / 2;
+        const startX = centerX - totalWaveW / 2;
 
         for (let i = 0; i < bars; i++) {
           const distFromCenter = 1 - Math.abs(i - (bars - 1) / 2) / ((bars - 1) / 2);
@@ -1634,6 +1920,7 @@
         livePreviewStopFn = null;
         return;
       }
+      if (!voiceReadyForVideo()) { showStatus(renderStatus,'⚠️ انتظر اكتمال معالجة صوت البصيرة قبل المعاينة.','err'); return; }
       if (!audioPlayer.src) {
         showStatus(renderStatus, '⚠️ اجلب الآية والتلاوة أولاً لتجربة المزامنة مع الصوت.', 'err');
         return;
@@ -1656,6 +1943,10 @@
         await new Promise(r => { iEl.onloadedmetadata = r; iEl.onerror = r; });
       }
 
+      const revealMode = textAnimSelect.value === 'reveal';
+      const [aClock, iClock] = await Promise.all([buildRevealClock(audioCtx, aEl.src), buildRevealClock(audioCtx, iEl?.src)]);
+      const silentDur = revealMode && !iEl ? silentReadingDuration(insightText.value) : 0;
+      let ayahEndedAt = null;
       const analyser = audioCtx.createAnalyser();
       analyser.fftSize = 64;
       const freqData = new Uint8Array(analyser.frequencyBinCount);
@@ -1697,6 +1988,7 @@
       };
       livePreviewStopFn = cleanup;
 
+      if (revealMode) drawFrame(0, 0, 'ayah', 0, 0);
       await aEl.play();
       const tStart = performance.now();
 
@@ -1726,7 +2018,7 @@
           } else {
             weightedAyahProg = linearRatio;
           }
-          drawFrame(elapsed, level, 'ayah', weightedAyahProg, iEl ? 0 : 1);
+          drawFrame(elapsed, level, 'ayah', revealMode ? revealProgress(aClock, adjustedTime, aDur) : weightedAyahProg, iEl ? 0 : 1);
           rafId = requestAnimationFrame(tick);
         } else if (iEl && elapsed >= aDur + gap) {
           if (!iStarted) { iStarted = true; iEl.play().catch(() => {}); }
@@ -1742,11 +2034,18 @@
             } else {
               weightedInsightProg = linI;
             }
-            drawFrame(elapsed, level, 'insight', 1, weightedInsightProg);
+            drawFrame(elapsed, level, 'insight', 1, revealMode ? revealProgress(iClock, adjI, iDur) : weightedInsightProg);
             rafId = requestAnimationFrame(tick);
           } else {
             cleanup();
           }
+        } else if (!iEl && revealMode) {
+          if (ayahEndedAt === null) ayahEndedAt = elapsed;
+          const readingTime = elapsed - ayahEndedAt;
+          if (readingTime < silentDur + 2.5) {
+            drawFrame(elapsed, level, 'insight', 1, silentDur ? Math.min(1, readingTime / silentDur) : 1);
+            rafId = requestAnimationFrame(tick);
+          } else cleanup();
         } else if (!iEl && elapsed < aDur + 1.2) {
           drawFrame(elapsed, level, 'both', 1, 1);
           rafId = requestAnimationFrame(tick);
@@ -1761,6 +2060,7 @@
     });
 
     async function renderAndDownload() {
+      if (!voiceReadyForVideo()) { showStatus(renderStatus,'⚠️ انتظر اكتمال معالجة صوت البصيرة أو احذفه قبل التصدير.','err'); return; }
       if (!audioPlayer.src) {
         showStatus(renderStatus, '⚠️ اضغط أولاً على «جلب الآيات والتلاوة تلقائياً» في الخطوة 1.', 'err');
         return;
@@ -1800,9 +2100,13 @@
           insightDur = insightAudio.duration || 6;
         }
 
+        const revealMode = textAnimSelect.value === 'reveal';
+        const [aClock, iClock] = await Promise.all([buildRevealClock(audioCtx, ayahAudio.src), buildRevealClock(audioCtx, insightAudio?.src)]);
+        const silentDur = revealMode && !insightAudio ? silentReadingDuration(insightText.value) : 0;
+        let ayahEndedAt = null;
         const pauseBetween = insightAudio ? (Number(pauseGapSlider.value) || 0.6) : 0;
         const tailSeconds = 2.5;
-        const totalDuration = ayahDur + pauseBetween + insightDur + tailSeconds;
+        const totalDuration = ayahDur + pauseBetween + insightDur + silentDur + tailSeconds;
 
         const analyser = audioCtx.createAnalyser();
         analyser.fftSize = 64;
@@ -1853,6 +2157,7 @@
         recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
         const recordingDone = new Promise(resolve => { recorder.onstop = resolve; });
 
+        if (revealMode) drawFrame(0, 0, 'ayah', 0, 0);
         recorder.start(250);
         await ayahAudio.play();
 
@@ -1891,7 +2196,7 @@
             } else {
               weightedAyahProg = linA;
             }
-            aProg = weightedAyahProg;
+            aProg = revealMode ? revealProgress(aClock, adjA, ayahDur) : weightedAyahProg;
             iProg = insightAudio ? 0.0 : 1.0;
           } else if (insightAudio && elapsed >= ayahDur + pauseBetween && !insightAudio.ended && insightAudio.currentTime < insightDur) {
             if (!insightStarted) {
@@ -1911,7 +2216,12 @@
             } else {
               weightedInsightProg = linI;
             }
-            iProg = weightedInsightProg;
+            iProg = revealMode ? revealProgress(iClock, adjI, insightDur) : weightedInsightProg;
+          } else if (!insightAudio && revealMode) {
+            if (ayahEndedAt === null) ayahEndedAt = elapsed;
+            phase = 'insight';
+            aProg = 1;
+            iProg = silentDur ? Math.min(1, (elapsed - ayahEndedAt) / silentDur) : 1;
           } else if (insightAudio && elapsed < ayahDur + pauseBetween) {
             phase = 'ayah';
             aProg = 1.0;
@@ -1928,7 +2238,7 @@
           progressFill.style.width = pct + '%';
           showStatus(renderStatus, `🎥 جاري توليد الفيديو: ${pct}% (${Math.ceil(Math.max(0, totalDuration - elapsed))} ثانية متبقية)`, '');
 
-          if (elapsed < totalDuration) {
+          if (elapsed < totalDuration || (revealMode && !insightAudio && (ayahEndedAt === null || elapsed - ayahEndedAt < silentDur + tailSeconds))) {
             animId = requestAnimationFrame(loop);
           } else {
             cancelAnimationFrame(animId);
@@ -1982,6 +2292,7 @@
     copyDescBtn.addEventListener('click', () => copyText(updateSEO().desc, 'الوصف والوسوم'));
 
     document.fonts.ready.then(() => {
+      fitVideoTextLayout.cache=null;
       drawFrame(0, 0.25, 'both', 1.0, 1.0);
       updateSEO();
     });
