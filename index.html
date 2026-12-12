@@ -632,7 +632,7 @@
     let isRecording = false;
     let previewAnimId = null;
     let livePreviewStopFn = null;
-    let fetchRevision=0, fetchController=null, fetchBusy=false, verifiedText=null, verifiedRecitation=null, voiceEpisode=null, exportBusy=false, batchBusy=false;
+    let fetchRevision=0, fetchController=null, fetchBusy=false, verifiedText=null, verifiedRecitation=null, voiceEpisode=null, exportBusy=false, batchBusy=false,xImageBusy=false;
 
     const $ = id => document.getElementById(id);
     const presetSelect = $('presetSelect');
@@ -1038,7 +1038,7 @@
     function renderBatchQueue(items){
       queueContainer.replaceChildren();
       const counts={pending:0,running:0,exported:0,failed:0,interrupted:0};
-      const busy=batchBusy||exportBusy;
+      const busy=batchBusy||exportBusy||xImageBusy;
       items.forEach((item,idx)=>{
         counts[item.state]++;
         const div=document.createElement('div');div.className='queue-item';div.style.alignItems='center';div.style.gap='8px';
@@ -1099,20 +1099,20 @@
       if(saveBatchItems(items))renderBatchQueue(items);
     });
     async function runBatch(mode){
-      if(batchBusy||exportBusy||fetchBusy||isRecording||voiceBusy)return;
+      if(batchBusy||exportBusy||xImageBusy||fetchBusy||isRecording||voiceBusy)return;
       if(rawInsightBlob){showStatus(renderStatus,'⚠️ احذف تسجيل البصيرة الحالي قبل التوليد الجماعي؛ لن يستخدم التسجيل نفسه لحلقات مختلفة.','err');return;}
       const items=getBatchItems();
       const indices=items.map((item,i)=>({item,i})).filter(({item})=>item.selected&&(mode==='retry'?['failed','interrupted'].includes(item.state):item.state==='pending')).map(x=>x.i);
       if(!indices.length){showStatus(renderStatus,'لا توجد حلقات محددة مؤهلة لهذا الإجراء.','');return;}
       if(indices.some(i=>items[i].state==='interrupted')&&!confirm('قد يكون تنزيل حلقة متوقفة قد بدأ قبل إغلاق التطبيق. تحقق من ملفاتك أولاً. هل تريد إعادة المحاولة؟'))return;
       batchBusy=true;const unlockBatch=lockContentControls();
-      let completed=0,failed=0,storageFailed=false;
+      let completed=0,failed=0,skipped=0,storageFailed=false;
       try{
         for(const i of indices){
           const item=items[i];
           let archived;
           try{archived=findArchive(item,'video').exact?.outputs.video;}catch(e){storageFailed=true;showStatus(renderStatus,'⚠️ تعذر قراءة الأرشيف؛ توقف الإنتاج.','err');break;}
-          if(archived?.status==='requested'){item.state='exported';item.selected=false;item.detail='سبق طلب التنزيل — الأرشيف';item.exportedAt=archived.at;completed++;if(!saveBatchItems(items)){storageFailed=true;break;}renderBatchQueue(items);continue;}
+          if(archived?.status==='requested'){item.state='exported';item.selected=false;item.detail='سبق طلب التنزيل — الأرشيف';item.exportedAt=archived.at;skipped++;if(!saveBatchItems(items)){storageFailed=true;break;}renderBatchQueue(items);continue;}
           if(archived?.status==='uncertain'){item.state='interrupted';item.detail='تنزيل غير مؤكد — افتح الحلقة وأعد الإنشاء يدويًا بعد التحقق';if(!saveBatchItems(items))storageFailed=true;failed++;break;}
           item.state='running';item.detail='';
           if(!saveBatchItems(items)){storageFailed=true;break;}
@@ -1134,8 +1134,8 @@
           await new Promise(r=>setTimeout(r,800));
         }
         if(!storageFailed){
-          const remaining=indices.length-completed-failed;
-          showStatus(renderStatus,(failed?'⚠️ توقف التوليد — ':'✅ انتهت الحلقات المحددة — ')+'تم طلب تنزيل '+completed+'؛ فشل '+failed+'؛ لم تبدأ '+remaining+'.',failed?'err':'ok');
+          const remaining=indices.length-completed-failed-skipped;
+          showStatus(renderStatus,(failed?'⚠️ توقف التوليد — ':'✅ انتهت الحلقات المحددة — ')+'تم طلب تنزيل '+completed+'؛ سبق إنجاز '+skipped+'؛ فشل '+failed+'؛ لم تبدأ '+remaining+'.',failed?'err':'ok');
         }
       }finally{
         batchBusy=false;unlockBatch();renderBatchQueue(items);
@@ -1176,6 +1176,13 @@
         const data = JSON.parse(await file.text());
         if(exportBusy||batchBusy||xImageBusy)return;
         if(Object.hasOwn(data,'archive')&&!Array.isArray(data.archive))throw Error('أرشيف غير صالح');
+        let currentArchive;
+        try{currentArchive=archiveRecords();}catch(e){
+          if(!Array.isArray(data.archive)||!confirm('الأرشيف المحلي غير قابل للقراءة. هل تريد استعادته من النسخة المستوردة مع حفظ النص التالف جانبًا؟'))throw e;
+          const restoredArchive=mergeArchiveRecords([],data.archive);
+          localStorage.setItem(ARCHIVE_STORAGE+'_recovery_'+Date.now(),localStorage.getItem(ARCHIVE_STORAGE)||'');
+          saveArchive(restoredArchive);currentArchive=restoredArchive;
+        }
         migrateBatchArchive(readStoredBatch());
         if(Array.isArray(data.archive))saveArchive(mergeArchiveRecords(archiveRecords(),data.archive));
         if(Array.isArray(data.batch))migrateBatchArchive(data.batch.map(normalizeBatchRow));
@@ -2782,7 +2789,6 @@
 
     // VIS-05.3B: an independent still card. Never reads or modifies video canvas/audio.
     const xExportStatus=$('xExportStatus');
-    let xImageBusy=false;
     function xTextError(){
       if(exportBusy||batchBusy)return 'انتظر اكتمال إنتاج الفيديو.';
       if(fetchBusy)return 'انتظر اكتمال جلب الآيات.';
@@ -2852,7 +2858,7 @@
         showStatus(xExportStatus,'✅ تم طلب تنزيل صورة X — '+card.width+'×'+card.height+'. انسخ التغريدة وأرفق الصورة يدويًا.','ok');
         return true;
       }catch(e){showStatus(xExportStatus,'⚠️ '+e.message,'err');return false;}
-      finally{xImageBusy=false;unlock();renderArchive();}
+      finally{xImageBusy=false;unlock();renderArchive();renderBatchQueue(getBatchItems());}
     }
     async function copyXPost(){
       const err=xTextError();if(err){showStatus(xExportStatus,'⚠️ '+err,'err');return false;}
