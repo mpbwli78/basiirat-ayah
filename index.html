@@ -262,7 +262,7 @@
       </div>
       <div style="display:flex; align-items:center; gap:6px;">
         <button type="button" id="installPwaBtn" class="btn btn-gold" style="display:none; width:auto; padding:5px 10px; font-size:11.5px;">📲 تثبيت</button>
-        <span class="badge">v4.0 · VIS-05.3B</span>
+        <span class="badge">v4.0 · VIS-05.4</span>
       </div>
     </header>
 
@@ -315,6 +315,16 @@
           </label>
         </div>
       </div>
+    </div>
+
+    <div class="card">
+      <details id="archiveDetails">
+        <summary style="cursor:pointer;color:var(--gold);font-weight:800;">أرشيف المحتوى المنجز <span id="archiveCount"></span></summary>
+        <small style="display:block;margin:8px 0;">سجل محلي للفيديو وصورة X، لا يخزن الملفات نفسها ولا يثبت النشر. احتفظ بالملفات المنزلة وصدّر نسخة JSON لحماية السجل.</small>
+        <div id="archiveStatus" class="status" role="status"></div>
+        <input id="archiveSearch" type="search" placeholder="بحث بالسورة أو العنوان أو البصيرة" aria-label="بحث الأرشيف">
+        <div id="archiveList" class="queue-list"></div>
+      </details>
     </div>
 
     <!-- 1. الآية والقارئ -->
@@ -855,6 +865,135 @@
       batchImportBox.style.display = 'none';
     });
 
+    // VIS-05.4: local, format-specific content registry. No media files or publish claims.
+    const ARCHIVE_STORAGE='basiirat_archive_v1';
+    const archiveList=$('archiveList'),archiveCount=$('archiveCount'),archiveStatus=$('archiveStatus'),archiveSearch=$('archiveSearch');
+    const OUTPUT_LABELS={video:'فيديو',xImage:'صورة X'};
+    function normalizeArchiveInsight(value){
+      return String(value??'').normalize('NFC').replace(/[\u0640\u064B-\u065F\u0670]/g,'').replace(/[\s\u200c\u200d\u200e\u200f]+/g,' ').trim();
+    }
+    function contentArchiveKey(item){
+      return JSON.stringify([Number(item.s),Number(item.a1),Number(item.a2),normalizeArchiveInsight(item.ins)]);
+    }
+    function currentArchiveItem(){
+      const ref=selectedReference();
+      return ref?{s:ref.s,a1:ref.a1,a2:ref.a2,hook:currentTitleHook,ins:insightText.value.trim(),ayahText:ayahText.value.trim()}:null;
+    }
+    function normalizeArchiveRecord(item){
+      if(!item||typeof item!=='object')throw Error('سجل الأرشيف غير صالح.');
+      const s=Number(item.s),a1=Number(item.a1),a2=Number(item.a2),ins=String(item.ins??'').trim();
+      if(!Number.isInteger(s)||!SURAHS[s-1]||!Number.isInteger(a1)||!Number.isInteger(a2)||a1<1||a2<a1||a2>SURAHS[s-1][1]||a2-a1>6)throw Error('مرجع غير صالح في الأرشيف.');
+      const row={s,a1,a2,hook:String(item.hook??''),ins,ayahText:String(item.ayahText??''),outputs:{}};
+      for(const kind of Object.keys(OUTPUT_LABELS)){
+        const out=item.outputs?.[kind];if(!out)continue;
+        if(!['requested','uncertain'].includes(out.status))throw Error('حالة إخراج غير صالحة في الأرشيف.');
+        row.outputs[kind]={status:out.status,at:typeof out.at==='string'&&Number.isFinite(Date.parse(out.at))?out.at:null,filename:String(out.filename??''),count:Math.max(0,Math.min(1000000,Math.floor(Number(out.count)||0))),platforms:Array.isArray(out.platforms)?[...new Set(out.platforms.filter(p=>kind==='video'?['youtube','facebook','tiktok'].includes(p):p==='x'))]:[]};
+      }
+      if(!Object.keys(row.outputs).length)throw Error('سجل أرشيف فارغ.');
+      return row;
+    }
+    function archiveRecords(){
+      const raw=localStorage.getItem(ARCHIVE_STORAGE);
+      if(raw===null)return [];
+      const rows=JSON.parse(raw);
+      if(!Array.isArray(rows))throw Error('الأرشيف غير قابل للقراءة.');
+      return rows.map(normalizeArchiveRecord);
+    }
+    function mergeArchiveRecords(current,incoming){
+      const map=new Map();
+      for(const input of [...current,...incoming]){
+        const row=normalizeArchiveRecord(input),key=contentArchiveKey(row),old=map.get(key);
+        if(!old){map.set(key,row);continue;}
+        if(!old.ayahText&&row.ayahText)old.ayahText=row.ayahText;
+        if(!old.hook&&row.hook)old.hook=row.hook;
+        for(const kind of Object.keys(row.outputs)){
+          const a=old.outputs[kind],b=row.outputs[kind];
+          if(!a){old.outputs[kind]=b;continue;}
+          const latest=(Date.parse(b.at||'')||0)>(Date.parse(a.at||'')||0)?b:a;
+          old.outputs[kind]={...latest,count:Math.max(a.count,b.count),platforms:[...new Set([...a.platforms,...b.platforms])]};
+        }
+      }
+      return [...map.values()];
+    }
+    function saveArchive(rows){localStorage.setItem(ARCHIVE_STORAGE,JSON.stringify(rows));}
+    function findArchive(item,kind,rows=archiveRecords()){
+      if(!item)return {exact:null,related:[]};
+      const key=contentArchiveKey(item),exact=rows.find(r=>contentArchiveKey(r)===key&&r.outputs[kind])||null;
+      const related=rows.filter(r=>r.s===Number(item.s)&&r.a1<=Number(item.a2)&&r.a2>=Number(item.a1)&&contentArchiveKey(r)!==key);
+      return {exact,related};
+    }
+    function archivePermission(item,kind){
+      try{
+        const {exact,related}=findArchive(item,kind);
+        if(exact){
+          if(batchBusy)return false;
+          const out=exact.outputs[kind];
+          return confirm('تنبيه: '+OUTPUT_LABELS[kind]+' لهذا المحتوى سبق طلب تنزيله أو بدأ تنزيله. '+(out.filename?'الملف: '+out.filename+'. ':'')+'استخدم الملف السابق إن وجد. هل تريد إعادة الإنشاء صراحةً؟');
+        }
+        if(related.length)return confirm('تنبيه: توجد آية أو آيات متداخلة مع محتوى سابق ببصيرة أو نطاق مختلف. هل راجعت المحتوى وتريد المتابعة؟');
+        return true;
+      }catch(e){return false;}
+    }
+    function reserveArchiveOutput(item,kind,filename,platforms){
+      const rows=archiveRecords(),key=contentArchiveKey(item);
+      let row=rows.find(r=>contentArchiveKey(r)===key);
+      if(!row){row={...item,outputs:{}};rows.push(row);}
+      const old=row.outputs[kind],at=new Date().toISOString();
+      row.hook=item.hook;row.ins=item.ins;row.ayahText=item.ayahText||row.ayahText||'';
+      row.outputs[kind]={status:'uncertain',at,filename,count:old?.count||0,platforms:[...new Set([...(old?.platforms||[]),...platforms])]};
+      saveArchive(rows); // before download: do not lose the duplicate warning if the page closes.
+      return {key,kind,at};
+    }
+    function finishArchiveOutput(reservation){
+      const rows=archiveRecords(),row=rows.find(r=>contentArchiveKey(r)===reservation.key),out=row?.outputs[reservation.kind];
+      if(!out||out.at!==reservation.at)throw Error('تغير سجل الأرشيف أثناء التنزيل؛ تحقق من الملف.');
+      out.status='requested';out.count+=1;saveArchive(rows);
+    }
+    function archiveDownload(blob,filename,kind,platforms,item){
+      const reservation=reserveArchiveOutput(item,kind,filename,platforms);
+      const url=URL.createObjectURL(blob),a=document.createElement('a');
+      try{a.href=url;a.download=filename;document.body.appendChild(a);a.click();}
+      finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
+      finishArchiveOutput(reservation);
+      renderArchive();
+    }
+    function migrateBatchArchive(items){
+      const prior=archiveRecords(),incoming=[];
+      for(const i of items){
+        if(i.state!=='exported'||!validBatchRow(i))continue;
+        if(findArchive(i,'video',prior).exact)continue;
+        incoming.push({...i,ayahText:'',outputs:{video:{status:'requested',at:i.exportedAt,filename:'',count:1,platforms:[]}}});
+      }
+      if(incoming.length)saveArchive(mergeArchiveRecords(prior,incoming));
+    }
+    function renderArchive(){
+      archiveList.replaceChildren();
+      try{
+        const rows=archiveRecords(),query=normalizeArchiveInsight(archiveSearch.value).toLowerCase();
+        archiveCount.textContent='('+rows.length+')';
+        archiveStatus.className='status';
+        rows.sort((a,b)=>Math.max(...Object.values(b.outputs).map(o=>Date.parse(o.at||'')||0))-Math.max(...Object.values(a.outputs).map(o=>Date.parse(o.at||'')||0)));
+        const visible=rows.filter(r=>normalizeArchiveInsight([SURAHS[r.s-1][0],r.hook,r.ins,r.a1,r.a2].join(' ')).toLowerCase().includes(query));
+        for(const r of visible){
+          const div=document.createElement('div');div.className='queue-item';div.style.alignItems='center';
+          const info=document.createElement('div');info.style.flex='1';info.style.minWidth='0';
+          const title=document.createElement('div');title.textContent='سورة '+SURAHS[r.s-1][0]+' ('+r.a1+(r.a2!==r.a1?'–'+r.a2:'')+') — '+(r.hook||'بصيرة قرآنية');info.appendChild(title);
+          const insight=document.createElement('small');insight.style.display='block';insight.textContent=r.ins;info.appendChild(insight);
+          for(const [kind,out] of Object.entries(r.outputs)){
+            const line=document.createElement('small');line.style.display='block';line.style.color=out.status==='requested'?'#6ee7b7':'#fca5a5';
+            line.textContent=OUTPUT_LABELS[kind]+': '+(out.status==='requested'?'تم طلب التنزيل':'تنزيل غير مؤكد — تحقق من الملف')+(out.at?' · '+new Date(out.at).toLocaleString('ar'):'')+(out.filename?' · '+out.filename:'');
+            info.appendChild(line);
+          }
+          const open=document.createElement('button');open.type='button';open.className='btn btn-outline';open.style.width='auto';open.style.padding='5px 8px';open.textContent='فتح';
+          open.addEventListener('click',()=>{if(!batchBusy&&!exportBusy&&!xImageBusy)applyBatchItem(r);});
+          div.append(info,open);archiveList.appendChild(div);
+        }
+        if(!visible.length)archiveList.textContent=rows.length?'لا توجد نتائج مطابقة.':'لا توجد مخرجات مؤرشفة بعد.';
+      }catch(e){archiveCount.textContent='';showStatus(archiveStatus,'⚠️ تعذر قراءة الأرشيف. لا تستبدله؛ استعد نسخة سليمة قبل التصدير.','err');}
+    }
+    archiveSearch.addEventListener('input',renderArchive);
+    window.addEventListener('storage',e=>{if(e.key===ARCHIVE_STORAGE&&!batchBusy&&!exportBusy){renderArchive();renderBatchQueue(getBatchItems());}});
+
     // VIS-05.2: durable per-row progress within the current local batch.
     const BATCH_STORAGE='basiirat_batch_v4';
     const BATCH_LABELS={pending:'جاهز',running:'جاري الإنتاج',exported:'تم التصدير',failed:'فشل',interrupted:'توقف — تحقق من التنزيل'};
@@ -870,9 +1009,20 @@
       return {s:Number(item.s),a1:Number(item.a1),a2:Number(item.a2),hook:String(item.hook||''),ins:String(item.ins||''),state,
         selected:state!=='exported'&&item.selected!==false,detail:String(item.detail||''),exportedAt:typeof item.exportedAt==='string'?item.exportedAt:null};
     }
-    function getBatchItems(){
+    function readStoredBatch(){
       try{const data=JSON.parse(localStorage.getItem(BATCH_STORAGE)||'[]');return Array.isArray(data)?data.map(normalizeBatchRow):[];}catch(e){return [];}
     }
+    function reconcileBatchArchive(items){
+      let rows;try{rows=archiveRecords();}catch(e){return items;}
+      return items.map(i=>{
+        if(i.state==='running'||i.state==='exported')return i;
+        const out=findArchive(i,'video',rows).exact?.outputs.video;
+        if(out?.status==='requested')return {...i,state:'exported',selected:false,detail:'سبق طلب تنزيل الفيديو — موجود في الأرشيف',exportedAt:out.at};
+        if(out?.status==='uncertain')return {...i,state:'interrupted',detail:'تنزيل سابق غير مؤكد — راجع ملفاتك'};
+        return i;
+      });
+    }
+    function getBatchItems(){return reconcileBatchArchive(readStoredBatch());}
     function saveBatchItems(items){
       try{localStorage.setItem(BATCH_STORAGE,JSON.stringify(items));return true;}
       catch(e){showStatus(renderStatus,'⚠️ تعذر حفظ تقدم الدفعة؛ توقف الإنتاج لتجنب التكرار.','err');return false;}
@@ -929,12 +1079,13 @@
         const parts=lines[i].split('|');
         const item={s:Number(parts[0]?.trim()),a1:Number(parts[1]?.trim()),a2:Number(parts[2]?.trim()),hook:parts[3]?.trim()||'',ins:parts.slice(4).join('|').trim()};
         if(parts.length<5||!validBatchRow(item)){alert('السطر '+(i+1)+' غير صالح. لم تُستبدل القائمة السابقة.');return;}
-        const key=batchRowKey(item);
+        const key=contentArchiveKey(item);
         if(seen.has(key)){alert('السطر '+(i+1)+' مكرر داخل القائمة. لم تُستبدل القائمة السابقة.');return;}
         seen.add(key);items.push(item);
       }
       if(!items.length){alert('أدخل قائمة البصائر أولاً.');return;}
-      const updated=preserveBatchProgress(items,getBatchItems());
+      try{migrateBatchArchive(readStoredBatch());}catch(e){showStatus(renderStatus,'⚠️ تعذر حفظ الأرشيف؛ لم تُستبدل القائمة.','err');return;}
+      const updated=reconcileBatchArchive(preserveBatchProgress(items,getBatchItems()));
       if(!saveBatchItems(updated))return;
       renderBatchQueue(updated);
       const first=updated.find(i=>i.state==='pending');
@@ -959,6 +1110,10 @@
       try{
         for(const i of indices){
           const item=items[i];
+          let archived;
+          try{archived=findArchive(item,'video').exact?.outputs.video;}catch(e){storageFailed=true;showStatus(renderStatus,'⚠️ تعذر قراءة الأرشيف؛ توقف الإنتاج.','err');break;}
+          if(archived?.status==='requested'){item.state='exported';item.selected=false;item.detail='سبق طلب التنزيل — الأرشيف';item.exportedAt=archived.at;completed++;if(!saveBatchItems(items)){storageFailed=true;break;}renderBatchQueue(items);continue;}
+          if(archived?.status==='uncertain'){item.state='interrupted';item.detail='تنزيل غير مؤكد — افتح الحلقة وأعد الإنشاء يدويًا بعد التحقق';if(!saveBatchItems(items))storageFailed=true;failed++;break;}
           item.state='running';item.detail='';
           if(!saveBatchItems(items)){storageFailed=true;break;}
           renderBatchQueue(items);
@@ -990,10 +1145,12 @@
     retryFailedBatchBtn.addEventListener('click',()=>runBatch('retry'));
 
     exportJsonBtn.addEventListener('click', () => {
+      let archive;try{migrateBatchArchive(readStoredBatch());archive=archiveRecords();}catch(e){showStatus(archiveStatus,'⚠️ تعذر قراءة الأرشيف للنسخ الاحتياطي.','err');$('archiveDetails').open=true;return;}
       const payload = {
         version: '4.0',
         prefs: JSON.parse(localStorage.getItem('basiirat_prefs_v4') || '{}'),
         batch: getBatchItems(),
+        archive,
         current: {
           surah: surahSelect.value,
           ayahFrom: ayahFrom.value,
@@ -1017,11 +1174,15 @@
       if (!file) return;
       try {
         const data = JSON.parse(await file.text());
-        if(exportBusy||batchBusy)return;
+        if(exportBusy||batchBusy||xImageBusy)return;
+        if(Object.hasOwn(data,'archive')&&!Array.isArray(data.archive))throw Error('أرشيف غير صالح');
+        migrateBatchArchive(readStoredBatch());
+        if(Array.isArray(data.archive))saveArchive(mergeArchiveRecords(archiveRecords(),data.archive));
+        if(Array.isArray(data.batch))migrateBatchArchive(data.batch.map(normalizeBatchRow));
         invalidateReference();
         if (data.prefs) localStorage.setItem('basiirat_prefs_v4', JSON.stringify(data.prefs));
         if (Array.isArray(data.batch)) {
-          const restored=preserveBatchProgress(data.batch,getBatchItems());
+          const restored=reconcileBatchArchive(preserveBatchProgress(data.batch,getBatchItems()));
           if(!saveBatchItems(restored))throw Error('تعذر حفظ القائمة');
           renderBatchQueue(restored);
         }
@@ -1037,6 +1198,7 @@
         if (rawInsightBlob) await refreshProcessedInsightAudio();
         drawFrame(0, 0.25, 'both', 1.0, 1.0);
         updateSEO();
+        renderArchive();renderBatchQueue(getBatchItems());
         alert('✅ تم استيراد النسخة الاحتياطية بنجاح.');
       } catch (err) {
         alert('⚠️ تعذر قراءة ملف JSON.');
@@ -1044,8 +1206,9 @@
       e.target.value = '';
     });
 
+    try{migrateBatchArchive(readStoredBatch());}catch(e){}
     const initialBatch = getBatchItems();
-    renderBatchQueue(initialBatch);
+    renderBatchQueue(initialBatch);renderArchive();
 
     presetSelect.addEventListener('change', () => {
       if (!presetSelect.value) return;
@@ -2391,11 +2554,13 @@
     }
 
     async function renderAndDownload() {
-      if(exportBusy)return false;
+      if(exportBusy||xImageBusy)return false;
       const safetyError=contentSafetyError();
       if(safetyError){showStatus(renderStatus,'⚠️ '+safetyError,'err');return false;}
       const profile=exportProfile();
       if(!profile.platforms.length){showStatus(renderStatus,'⚠️ اختر منصة واحدة على الأقل.','err');return false;}
+      const archiveItem=currentArchiveItem();
+      if(!archivePermission(archiveItem,'video')){showStatus(renderStatus,'⚠️ لم يُنشأ الفيديو: تكرار أو إلغاء المراجعة أو تعذر قراءة الأرشيف.','err');return false;}
       const snapshot=exportSnapshot();
       exportBusy=true;const unlock=lockContentControls();
       if (livePreviewStopFn) { livePreviewStopFn(); livePreviewStopFn = null; }
@@ -2585,18 +2750,9 @@
         if(!outBlob.size)throw Error('ملف الفيديو فارغ.');
         if(platformDurationError(profile,(performance.now()-recordingStarted)/1000))throw Error('تجاوز التسجيل حد مدة التصدير؛ لم يُحفظ الفيديو.');
         if(profile.strictMp4&&!isMp4)throw Error('لم ينتج المتصفح ملف MP4 المطلوب.');
-        const url = URL.createObjectURL(outBlob);
-
-        const sNum = Number(surahSelect.value);
-        const a1 = Number(ayahFrom.value);
-        const a2 = Number(ayahTo.value);
+        const {s:sNum,a1,a2}=archiveItem;
         const tag = a2 > a1 ? `${a1}-${a2}` : `${a1}`;
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `basiirat-ayah-${sNum}-${tag}.${ext}`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
+        archiveDownload(outBlob,`basiirat-ayah-${sNum}-${tag}.${ext}`,'video',profile.platforms,archiveItem);
 
         progressFill.style.width = '100%';
         showStatus(renderStatus, '✅ تم إنشاء ملف واحد وطلب تنزيله للمنصات: '+profile.platforms.map(p=>PLATFORM_RULES[p].label).join('، ')+' — '+profile.width+'×'+profile.height+' '+ext.toUpperCase()+'. '+(preferredCodec(recorder.mimeType||'')?'الترميز H.264/AAC.':'تنبيه: الترميز المفضل H.264/AAC غير مؤكد؛ تحقق من قبول الملف في المنصة قبل النشر.')+' اختر بيانات كل منصة بالأسفل.','ok');
@@ -2609,6 +2765,7 @@
         ayahAudio?.pause();insightAudio?.pause();combinedStream?.getTracks().forEach(track=>track.stop());
         if(audioCtx&&audioCtx.state!=='closed')await audioCtx.close().catch(()=>{});
         exportBusy=false;unlock();renderBtn.disabled=false;
+        if(!batchBusy)renderBatchQueue(getBatchItems());
       }
     }
 
@@ -2680,6 +2837,8 @@
     async function downloadXImage(){
       if(xImageBusy)return false;
       const err=xTextError();if(err){showStatus(xExportStatus,'⚠️ '+err,'err');return false;}
+      const archiveItem=currentArchiveItem();
+      if(!archivePermission(archiveItem,'xImage')){showStatus(xExportStatus,'⚠️ لم تُنشأ الصورة: تكرار أو إلغاء المراجعة أو تعذر قراءة الأرشيف.','err');return false;}
       xImageBusy=true;const unlock=lockContentControls(),snapshot=xContentSnapshot();
       try{
         await document.fonts.ready;
@@ -2689,13 +2848,11 @@
         if(!blob||!blob.size||blob.size>5000000)throw Error('تعذر تجهيز صورة PNG بالحجم المناسب.');
         if(xTextError()||xContentSnapshot()!==snapshot)throw Error('تغيرت بيانات الحلقة؛ لم تُحفظ الصورة.');
         const ref=selectedReference(),tag=ref.a1===ref.a2?ref.a1:ref.a1+'-'+ref.a2;
-        const url=URL.createObjectURL(blob),a=document.createElement('a');
-        a.href=url;a.download='basiirat-ayah-'+ref.s+'-'+tag+'-x.png';
-        document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+        archiveDownload(blob,'basiirat-ayah-'+ref.s+'-'+tag+'-x.png','xImage',['x'],archiveItem);
         showStatus(xExportStatus,'✅ تم طلب تنزيل صورة X — '+card.width+'×'+card.height+'. انسخ التغريدة وأرفق الصورة يدويًا.','ok');
         return true;
       }catch(e){showStatus(xExportStatus,'⚠️ '+e.message,'err');return false;}
-      finally{xImageBusy=false;unlock();}
+      finally{xImageBusy=false;unlock();renderArchive();}
     }
     async function copyXPost(){
       const err=xTextError();if(err){showStatus(xExportStatus,'⚠️ '+err,'err');return false;}
