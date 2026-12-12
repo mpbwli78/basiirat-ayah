@@ -914,8 +914,8 @@
         return true;
       }catch(e){showStatus(archiveStatus,'⚠️ تعذر حفظ حالة النشر: '+e.message,'err');return false;}
     }
-    function renderPublicationControls(row){
-      const details=document.createElement('details');details.style.marginTop='8px';
+    function renderPublicationControls(row,expanded){
+      const details=document.createElement('details');details.style.marginTop='8px';details.dataset.publicationKey=contentArchiveKey(row);details.open=expanded.has(details.dataset.publicationKey);
       const summary=document.createElement('summary');summary.textContent='سجل النشر ('+Object.keys(PUBLICATION_PLATFORMS).filter(p=>publicationState(row,p)==='published').length+'/4)';summary.style.cursor='pointer';details.appendChild(summary);
       for(const [p,name] of Object.entries(PUBLICATION_PLATFORMS)){
         const state=publicationState(row,p),entry=row.publication[p];
@@ -1035,6 +1035,7 @@
       if(incoming.length)saveArchive(mergeArchiveRecords(prior,incoming));
     }
     function renderArchive(){
+      const expanded=new Set(Array.from(archiveList.querySelectorAll('details[open][data-publication-key]'),el=>el.dataset.publicationKey));
       archiveList.replaceChildren();
       try{
         const rows=archiveRecords(),query=normalizeArchiveInsight(archiveSearch.value).toLowerCase();
@@ -1053,7 +1054,7 @@
             line.textContent=OUTPUT_LABELS[kind]+': '+(out.status==='requested'?'تم طلب التنزيل':'تنزيل غير مؤكد — تحقق من الملف')+(out.at?' · '+new Date(out.at).toLocaleString('ar'):'')+(out.filename?' · '+out.filename:'');
             info.appendChild(line);
           }
-          info.appendChild(renderPublicationControls(r));
+          info.appendChild(renderPublicationControls(r,expanded));
           const open=document.createElement('button');open.type='button';open.className='btn btn-outline';open.style.width='auto';open.style.padding='5px 8px';open.textContent='فتح';
           open.addEventListener('click',()=>{if(!batchBusy&&!exportBusy&&!xImageBusy)applyBatchItem(r);});
           div.append(info,open);archiveList.appendChild(div);
