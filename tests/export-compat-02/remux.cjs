@@ -1,0 +1,11 @@
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const finalize=require('../../mp4-finalizer.js');
+const input=fs.readFileSync(process.argv[2]),seconds=Number(process.argv[4]||9);
+const pieces=finalize(input,seconds);
+assert(pieces.length>2,'expected fragmented input to be rewritten');
+const flat=Buffer.concat(pieces);
+fs.writeFileSync(process.argv[3],flat);
+assert.equal(finalize(flat,seconds).length,1,'flat MP4 is idempotent');
+assert.throws(()=>finalize(input,seconds*3),/duration/);
+assert.throws(()=>finalize(input.subarray(0,input.length-100),seconds));
+console.log('PASS fragmented MP4 finalization, idempotence, duration mismatch, truncation rejection');

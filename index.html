@@ -2838,7 +2838,7 @@
         }
         if(contentSafetyError()||exportSnapshot()!==snapshot)throw new Error('تغير محتوى الحلقة أثناء تجهيز الملف؛ أعد المحاولة.');
         if(!outBlob.size)throw Error('ملف الفيديو فارغ.');
-        if(platformDurationError(profile,(performance.now()-recordingStarted)/1000))throw Error('تجاوز التسجيل حد مدة التصدير؛ لم يُحفظ الفيديو.');
+        if(platformDurationError(profile,recordedSeconds))throw Error('تجاوز التسجيل حد مدة التصدير؛ لم يُحفظ الفيديو.');
         if(profile.strictMp4&&!isMp4)throw Error('لم ينتج المتصفح ملف MP4 المطلوب.');
         const {s:sNum,a1,a2}=archiveItem;
         const tag = a2 > a1 ? `${a1}-${a2}` : `${a1}`;
