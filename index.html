@@ -707,7 +707,7 @@
       try {
         const saved = JSON.parse(localStorage.getItem('basiirat_prefs_v4') || '{}');
         if (saved.reciter) reciterSelect.value = saved.reciter;
-        if(Array.isArray(saved.exportPlatforms)){const valid=platformChecks.filter(el=>saved.exportPlatforms.includes(el.value));if(valid.length)platformChecks.forEach(el=>el.checked=valid.includes(el));}
+        if(Array.isArray(saved.exportPlatforms)){const valid=platformChecks.filter(el=>saved.exportPlatforms.includes(el.value));platformChecks.forEach(el=>el.checked=valid.includes(el));}
         if(Array.from(metadataPlatform.options).some(o=>o.value===saved.metadataPlatform))metadataPlatform.value=saved.metadataPlatform;
         if (saved.theme) {
           currentTheme = saved.theme;
@@ -766,7 +766,7 @@
 
     function getRefString() {
       const sNum = Number(surahSelect.value);
-      const sName = SURAHS[sNum - 1][0];
+      const sName = SURAHS[sNum - 1]?.[0]||'غير محددة';
       const a1 = Number(ayahFrom.value) || 1;
       const a2 = Number(ayahTo.value) || a1;
       return a2 > a1 ? `[سورة ${sName}: ${a1}-${a2}]` : `[سورة ${sName}: ${a1}]`;
@@ -799,9 +799,12 @@
       return chars.length<=max?chars.join(''):chars.slice(0,max-1).join('').trimEnd()+'…';
     }
     function buildPlatformMetadata(platform){
-      const ref=getRefString(),sName=SURAHS[Number(surahSelect.value)-1][0];
+      const ref=getRefString(),sName=SURAHS[Number(surahSelect.value)-1]?.[0]||'غير_محددة';
       const hook=String(currentTitleHook||'بصيرة قرآنية').trim();
-      const title=clipLabel(hook,100-' | بصيرة آية'.length)+' | بصيرة آية';
+      const suffixTitle=' | بصيرة آية';
+      let titleHook=clipLabel(hook,100-suffixTitle.length);
+      while(titleHook.length+suffixTitle.length>100)titleHook=clipLabel(titleHook,Array.from(titleHook).length-1);
+      const title=titleHook+suffixTitle;
       const tags='#بصيرة_آية #القرآن_الكريم #تدبر';
       const body=ayahText.value.trim()+' '+ref+'\n\nبصيرة الآية:\n'+insightText.value.trim();
       if(platform==='x'){
@@ -815,7 +818,7 @@
     }
     function updateSEO(){
       const profile=exportProfile(),p=metadataPlatform.value;
-      platformProfileHint.textContent=profile.platforms.length?'ملف واحد · '+profile.width+'×'+profile.height+' · 30 إطار/ثانية · حد إعداد التصدير '+profile.max+' ثانية · MP4 مفضل، H.264/AAC عند دعم الجهاز. حدود TikTok/Facebook الفعلية قد تختلف حسب الحساب.':'اختر منصة واحدة على الأقل قبل التصدير.';
+      platformProfileHint.textContent=profile.platforms.length?'ملف واحد · '+profile.width+'×'+profile.height+' · 30 إطار/ثانية · حد إعداد التصدير '+profile.max+' ثانية · MP4، H.264/AAC عند دعم الجهاز. الحد 180 ثانية لـ Facebook/TikTok اختيار محافظ داخل التطبيق؛ تحقق من حدود حسابك.':'اختر منصة واحدة على الأقل قبل التصدير.';
       const data=buildPlatformMetadata(p);
       seoPreview.textContent='📌 '+PLATFORM_RULES[p].label+'\nالعنوان:\n'+data.title+'\n\nالوصف / نص المنشور:\n'+data.desc;
       return data;
