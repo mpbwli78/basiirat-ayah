@@ -800,6 +800,8 @@
     }
 
     async function applyBatchItem(item) {
+      const s=Number(item.s),a1=Number(item.a1),a2=Number(item.a2);
+      if(!Number.isInteger(s)||!SURAHS[s-1]||!Number.isInteger(a1)||!Number.isInteger(a2)||a1<1||a2<a1||a2>SURAHS[s-1][1]||a2-a1>6){showStatus(fetchStatus,'⚠️ مرجع الحلقة غير صالح؛ لم يتم تحميلها.','err');return false;}
       surahSelect.value = item.s;
       ayahFrom.value = item.a1;
       ayahTo.value = item.a2;
@@ -841,7 +843,7 @@
       }
       if(batchBusy||exportBusy||isRecording||voiceBusy)return;
       if(rawInsightBlob){showStatus(renderStatus,'⚠️ احذف تسجيل البصيرة الحالي قبل التوليد الجماعي؛ لن يستخدم التسجيل نفسه لحلقات مختلفة.','err');return;}
-      batchBusy=true;renderBatchAllBtn.disabled=true;
+      batchBusy=true;const unlockBatch=lockContentControls();renderBatchAllBtn.disabled=true;
       try{
       for (let i = 0; i < items.length; i++) {
         showStatus(renderStatus, `📦 جاري تجهيز وتوليد الحلقة ${i + 1} من ${items.length}...`, '');
@@ -851,7 +853,7 @@
         await new Promise(r => setTimeout(r, 800));
       }
       showStatus(renderStatus, `🎉 اكتمل توليد جميع حلقات القائمة (${items.length} فيديو)!`, 'ok');
-      }finally{batchBusy=false;renderBatchAllBtn.disabled=false;}
+      }finally{batchBusy=false;unlockBatch();renderBatchAllBtn.disabled=false;}
     });
 
     exportJsonBtn.addEventListener('click', () => {
@@ -1179,7 +1181,7 @@
 
     // VIS-05.1: bind verified text, recitation and narration to the current episode.
     function selectedReference(){
-      const s=Number(surahSelect.value),a1=Number(ayahFrom.value),a2=Number(ayahTo.value)||a1;
+      const s=Number(surahSelect.value),a1=Number(ayahFrom.value),a2=ayahTo.value.trim()===''?a1:Number(ayahTo.value);
       if(!Number.isInteger(s)||!SURAHS[s-1]||!Number.isInteger(a1)||!Number.isInteger(a2)||a1<1||a2<a1||a2>SURAHS[s-1][1]||a2-a1>6)return null;
       return {s,a1,a2,key:s+':'+a1+':'+a2,reciter:reciterSelect.value};
     }
@@ -1229,7 +1231,7 @@
     [surahSelect,ayahFrom,ayahTo].forEach(el=>el.addEventListener('input',()=>{if(!exportBusy&&!batchBusy)invalidateReference();}));
     reciterSelect.addEventListener('input',()=>{if(!exportBusy&&!batchBusy)invalidateReference(false);});
     ayahText.addEventListener('input',()=>{
-      if(!exportBusy&&!batchBusy){stopContentPreview();verifiedText=null;clearRecitation();}
+      if(!exportBusy&&!batchBusy){invalidateReference(false);}
     });
     insightText.addEventListener('input',()=>{
       if(!exportBusy&&!batchBusy){stopContentPreview();if(rawInsightBlob&&voiceEpisode!==episodeKey())showStatus(recStatus,'⚠️ التسجيل السابق لا يطابق نص البصيرة الحالي؛ أعد التسجيل أو احذفه.','err');}
@@ -2244,6 +2246,16 @@
       rafId = requestAnimationFrame(tick);
     });
 
+    function loadVerifiedMedia(media,url,label){
+      return new Promise((resolve,reject)=>{
+        const finish=error=>{clearTimeout(timer);media.onloadedmetadata=null;media.onerror=null;error?reject(error):resolve();};
+        const timer=setTimeout(()=>finish(Error('انتهت مهلة قراءة '+label)),15000);
+        media.onloadedmetadata=()=>finish(Number.isFinite(media.duration)&&media.duration>0?null:Error('مدة غير صالحة: '+label));
+        media.onerror=()=>finish(Error('تعذر قراءة '+label));
+        media.src=url;
+      });
+    }
+
     async function renderAndDownload() {
       if(exportBusy)return false;
       const safetyError=contentSafetyError();
@@ -2258,35 +2270,28 @@
       progressFill.style.width = '4%';
       showStatus(renderStatus, '⏳ جاري تجهيز الصوت والصورة... (لا تغلق الصفحة أثناء التسجيل)', '');
 
+      let audioCtx,ayahAudio,insightAudio,combinedStream,recorder,animId,playbackError=null;
       try {
-        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         await audioCtx.resume();
 
         const selectedBackground = resolvedBackground();
         if (!customBgVideo && !customBgImg && Object.prototype.hasOwnProperty.call(PHOTO_SCENES,selectedBackground)) {
           if (!await ensureNaturePhoto(selectedBackground)) { await audioCtx.close(); throw new Error('تعذر تحميل الخلفية الواقعية؛ أعد المحاولة أو اختر خلفية أخرى.'); }
         }
-        const ayahAudio = new Audio();
+        ayahAudio = new Audio();
         ayahAudio.crossOrigin = 'anonymous';
-        ayahAudio.src = ayahAudioUrl || audioPlayer.src;
+        await loadVerifiedMedia(ayahAudio,ayahAudioUrl,'التلاوة');
+        const ayahDur = ayahAudio.duration;
+        ayahAudio.onerror=()=>{playbackError=Error('انقطع صوت التلاوة أثناء التصدير.');};
 
-        await new Promise((resolve, reject) => {
-          ayahAudio.onloadedmetadata = resolve;
-          ayahAudio.onerror = () => reject(new Error('تعذر قراءة التلاوة؛ استخدم «تحميل MP3 مباشر» ثم «رفع تلاوة من الهاتف».'));
-        });
-
-        const ayahDur = ayahAudio.duration || 10;
-
-        let insightAudio = null;
+        insightAudio = null;
         let insightDur = 0;
         if (processedInsightUrl) {
           insightAudio = new Audio();
-          insightAudio.src = processedInsightUrl;
-          await new Promise((resolve, reject) => {
-            insightAudio.onloadedmetadata = resolve;
-            insightAudio.onerror = () => reject(new Error('تعذر قراءة ملف صوت البصيرة.'));
-          });
-          insightDur = insightAudio.duration || 6;
+          await loadVerifiedMedia(insightAudio,processedInsightUrl,'صوت البصيرة');
+          insightDur = insightAudio.duration;
+          insightAudio.onerror=()=>{playbackError=Error('انقطع صوت البصيرة أثناء التصدير.');};
         }
 
         const revealMode = textAnimSelect.value === 'reveal';
@@ -2325,7 +2330,7 @@
         }
 
         const canvasStream = canvas.captureStream(30);
-        const combinedStream = new MediaStream([
+        combinedStream = new MediaStream([
           ...canvasStream.getVideoTracks(),
           ...dest.stream.getAudioTracks()
         ]);
@@ -2338,13 +2343,13 @@
           'video/webm'
         ];
         const supportedMime = mimeTypes.find(m => MediaRecorder.isTypeSupported(m)) || '';
-        const recorder = supportedMime
+        recorder = supportedMime
           ? new MediaRecorder(combinedStream, { mimeType: supportedMime, videoBitsPerSecond: 4800000 })
           : new MediaRecorder(combinedStream);
 
         const chunks = [];
         recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
-        const recordingDone = new Promise(resolve => { recorder.onstop = resolve; });
+        const recordingDone = new Promise(resolve => { recorder.onstop = resolve; recorder.onerror=e=>{playbackError=e.error||Error('تعذر تسجيل الفيديو');resolve();}; });
 
         if (revealMode) drawFrame(0, 0, 'ayah', 0, 0);
         recorder.start(250);
@@ -2356,9 +2361,8 @@
         let lastNow = performance.now();
         const startTime = performance.now();
         const offset = Number(syncOffsetSlider.value) || 0;
-        let animId;
-
         function loop(now) {
+          if(playbackError||exportSnapshot()!==snapshot){playbackError=playbackError||Error('تغير محتوى الحلقة أثناء التصدير.');if(recorder.state!=='inactive')recorder.stop();return;}
           const dt = Math.min(0.08, (now - lastNow) / 1000);
           lastNow = now;
           const elapsed = (now - startTime) / 1000;
@@ -2390,7 +2394,7 @@
           } else if (insightAudio && elapsed >= ayahDur + pauseBetween && !insightAudio.ended && insightAudio.currentTime < insightDur) {
             if (!insightStarted) {
               insightStarted = true;
-              insightAudio.play().catch(() => {});
+              insightAudio.play().catch(()=>{playbackError=Error('تعذر تشغيل صوت البصيرة.');});
             }
             phase = 'insight';
             aProg = 1.0;
@@ -2439,6 +2443,8 @@
         animId = requestAnimationFrame(loop);
 
         await recordingDone;
+        if(playbackError)throw playbackError;
+        if(!ayahAudio.ended||(insightAudio&&!insightAudio.ended))throw Error('لم يكتمل تشغيل الصوت؛ لم يحفظ الفيديو.');
         await audioCtx.close();
 
         const isMp4 = (recorder.mimeType || '').includes('mp4');
@@ -2465,6 +2471,10 @@
       } catch (err) {
         showStatus(renderStatus, '⚠️ ' + err.message, 'err');return false;
       } finally {
+        if(animId)cancelAnimationFrame(animId);
+        if(recorder&&recorder.state!=='inactive')try{recorder.stop();}catch(e){}
+        ayahAudio?.pause();insightAudio?.pause();combinedStream?.getTracks().forEach(track=>track.stop());
+        if(audioCtx&&audioCtx.state!=='closed')await audioCtx.close().catch(()=>{});
         exportBusy=false;unlock();renderBtn.disabled=false;
       }
     }
