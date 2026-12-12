@@ -262,7 +262,7 @@
       </div>
       <div style="display:flex; align-items:center; gap:6px;">
         <button type="button" id="installPwaBtn" class="btn btn-gold" style="display:none; width:auto; padding:5px 10px; font-size:11.5px;">📲 تثبيت</button>
-        <span class="badge">v4.0 · VIS-05.4</span>
+        <span class="badge">v4.0 · VIS-05.5</span>
       </div>
     </header>
 
@@ -320,8 +320,9 @@
     <div class="card">
       <details id="archiveDetails">
         <summary style="cursor:pointer;color:var(--gold);font-weight:800;">أرشيف المحتوى المنجز <span id="archiveCount"></span></summary>
-        <small style="display:block;margin:8px 0;">سجل محلي للفيديو وصورة X، لا يخزن الملفات نفسها ولا يثبت النشر. احتفظ بالملفات المنزلة وصدّر نسخة JSON لحماية السجل.</small>
+        <small style="display:block;margin:8px 0;">سجل محلي للفيديو وصورة X. التصدير لا يعني النشر؛ سجل النشر لكل منصة يدويًا بعد التحقق. احتفظ بالملفات المنزلة وصدّر نسخة JSON لحماية السجل.</small>
         <div id="archiveStatus" class="status" role="status"></div>
+        <div id="publicationSummary" role="status" style="font-size:12px;margin:8px 0;"></div>
         <input id="archiveSearch" type="search" placeholder="بحث بالسورة أو العنوان أو البصيرة" aria-label="بحث الأرشيف">
         <div id="archiveList" class="queue-list"></div>
       </details>
@@ -869,6 +870,71 @@
     const ARCHIVE_STORAGE='basiirat_archive_v1';
     const archiveList=$('archiveList'),archiveCount=$('archiveCount'),archiveStatus=$('archiveStatus'),archiveSearch=$('archiveSearch');
     const OUTPUT_LABELS={video:'فيديو',xImage:'صورة X'};
+    // VIS-05.5: manual, independent publication status; export never asserts publication.
+    const PUBLICATION_PLATFORMS=Object.freeze({youtube:'YouTube Shorts',facebook:'Facebook Reels',tiktok:'TikTok',x:'X'});
+    function publicationOutputKind(platform){return platform==='x'?'xImage':'video';}
+    function normalizePublication(value){
+      if(value===undefined||value===null)return {};
+      if(typeof value!=='object'||Array.isArray(value))throw Error('سجل النشر غير صالح.');
+      const result={};
+      for(const platform of Object.keys(PUBLICATION_PLATFORMS)){
+        if(!Object.hasOwn(value,platform))continue;
+        const entry=value[platform];
+        if(!entry||!['published','notPublished'].includes(entry.state)||typeof entry.updatedAt!=='string'||!Number.isFinite(Date.parse(entry.updatedAt)))throw Error('حالة نشر غير صالحة.');
+        result[platform]={state:entry.state,updatedAt:new Date(entry.updatedAt).toISOString()};
+      }
+      return result;
+    }
+    function mergePublication(current,incoming){
+      const result={...current};
+      for(const [platform,entry] of Object.entries(incoming)){
+        if(!result[platform]||Date.parse(entry.updatedAt)>Date.parse(result[platform].updatedAt))result[platform]=entry;
+      }
+      return result;
+    }
+    function publicationState(row,platform){
+      return row.publication?.[platform]?.state|| (row.outputs[publicationOutputKind(platform)]?'unrecorded':'notPrepared');
+    }
+    function setPublicationState(key,platform,state){
+      if(batchBusy||exportBusy||xImageBusy)return false;
+      if(!Object.hasOwn(PUBLICATION_PLATFORMS,platform)||!['published','notPublished'].includes(state))return false;
+      try{
+        const rows=archiveRecords(),row=rows.find(r=>contentArchiveKey(r)===key);
+        if(!row||!row.outputs[publicationOutputKind(platform)])throw Error('لا يوجد مخرج محفوظ لهذه المنصة.');
+        if(row.publication[platform]?.state===state)return false;
+        const message=state==='published'
+          ?'هل تحققت فعليًا من نشر هذا المحتوى على '+PUBLICATION_PLATFORMS[platform]+'؟ سيُحفظ تأكيدك اليدوي فقط.'
+          :'هل تريد تصحيح سجل '+PUBLICATION_PLATFORMS[platform]+' إلى لم يُنشر؟ لا يحذف هذا أي منشور خارجي.';
+        if(!confirm(message))return false;
+        const previous=row.publication[platform]?.updatedAt;
+        const updatedAt=new Date(Math.max(Date.now(),(Date.parse(previous||'')||0)+1)).toISOString();
+        row.publication[platform]={state,updatedAt};
+        saveArchive(rows);renderArchive();
+        showStatus(archiveStatus,'✅ حُفظ تحديث النشر اليدوي على '+PUBLICATION_PLATFORMS[platform]+'.','ok');
+        return true;
+      }catch(e){showStatus(archiveStatus,'⚠️ تعذر حفظ حالة النشر: '+e.message,'err');return false;}
+    }
+    function renderPublicationControls(row){
+      const details=document.createElement('details');details.style.marginTop='8px';
+      const summary=document.createElement('summary');summary.textContent='سجل النشر ('+Object.keys(PUBLICATION_PLATFORMS).filter(p=>publicationState(row,p)==='published').length+'/4)';summary.style.cursor='pointer';details.appendChild(summary);
+      for(const [p,name] of Object.entries(PUBLICATION_PLATFORMS)){
+        const state=publicationState(row,p),entry=row.publication[p];
+        const line=document.createElement('div');line.style.cssText='display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0;';
+        line.dataset.publicationPlatform=p;
+        const label=document.createElement('small');label.style.flex='1';label.style.color=state==='published'?'#6ee7b7':'var(--muted)';
+        label.textContent=name+' — '+({published:'تم النشر (بتأكيدك)',notPublished:'لم يُنشر (بتأكيدك)',unrecorded:'لم يُؤكد النشر',notPrepared:'لا يوجد مخرج محفوظ'}[state])+(entry?' · '+new Date(entry.updatedAt).toLocaleString('ar'):'');
+        line.appendChild(label);
+        if(state!=='notPrepared'){
+          const button=document.createElement('button');button.type='button';button.className='btn btn-outline';button.style.cssText='width:auto;padding:4px 8px;font-size:12px;';
+          button.textContent=state==='published'?'تصحيح: لم يُنشر':'تأكيد النشر';
+          button.disabled=batchBusy||exportBusy||xImageBusy;
+          button.addEventListener('click',()=>setPublicationState(contentArchiveKey(row),p,state==='published'?'notPublished':'published'));
+          line.appendChild(button);
+        }
+        details.appendChild(line);
+      }
+      return details;
+    }
     function normalizeArchiveInsight(value){
       return String(value??'').normalize('NFC').replace(/[\u0640\u064B-\u065F\u0670]/g,'').replace(/[\s\u200c\u200d\u200e\u200f]+/g,' ').trim();
     }
@@ -883,13 +949,14 @@
       if(!item||typeof item!=='object')throw Error('سجل الأرشيف غير صالح.');
       const s=Number(item.s),a1=Number(item.a1),a2=Number(item.a2),ins=String(item.ins??'').trim();
       if(!Number.isInteger(s)||!SURAHS[s-1]||!Number.isInteger(a1)||!Number.isInteger(a2)||a1<1||a2<a1||a2>SURAHS[s-1][1]||a2-a1>6)throw Error('مرجع غير صالح في الأرشيف.');
-      const row={s,a1,a2,hook:String(item.hook??''),ins,ayahText:String(item.ayahText??''),outputs:{}};
+      const row={s,a1,a2,hook:String(item.hook??''),ins,ayahText:String(item.ayahText??''),outputs:{},publication:normalizePublication(item.publication)};
       for(const kind of Object.keys(OUTPUT_LABELS)){
         const out=item.outputs?.[kind];if(!out)continue;
         if(!['requested','uncertain'].includes(out.status))throw Error('حالة إخراج غير صالحة في الأرشيف.');
         row.outputs[kind]={status:out.status,at:typeof out.at==='string'&&Number.isFinite(Date.parse(out.at))?out.at:null,filename:String(out.filename??''),count:Math.max(0,Math.min(1000000,Math.floor(Number(out.count)||0))),platforms:Array.isArray(out.platforms)?[...new Set(out.platforms.filter(p=>kind==='video'?['youtube','facebook','tiktok'].includes(p):p==='x'))]:[]};
       }
       if(!Object.keys(row.outputs).length)throw Error('سجل أرشيف فارغ.');
+      for(const p of Object.keys(row.publication))if(!row.outputs[publicationOutputKind(p)])throw Error('حالة نشر دون مخرج محفوظ.');
       return row;
     }
     function archiveRecords(){
@@ -906,6 +973,7 @@
         if(!old){map.set(key,row);continue;}
         if(!old.ayahText&&row.ayahText)old.ayahText=row.ayahText;
         if(!old.hook&&row.hook)old.hook=row.hook;
+        old.publication=mergePublication(old.publication,row.publication);
         for(const kind of Object.keys(row.outputs)){
           const a=old.outputs[kind],b=row.outputs[kind];
           if(!a){old.outputs[kind]=b;continue;}
@@ -937,7 +1005,7 @@
     function reserveArchiveOutput(item,kind,filename,platforms){
       const rows=archiveRecords(),key=contentArchiveKey(item);
       let row=rows.find(r=>contentArchiveKey(r)===key);
-      if(!row){row={...item,outputs:{}};rows.push(row);}
+      if(!row){row={...item,outputs:{},publication:{}};rows.push(row);}
       const old=row.outputs[kind],at=new Date().toISOString();
       row.hook=item.hook;row.ins=item.ins;row.ayahText=item.ayahText||row.ayahText||'';
       row.outputs[kind]={status:'uncertain',at,filename,count:old?.count||0,platforms:[...new Set([...(old?.platforms||[]),...platforms])]};
@@ -971,6 +1039,7 @@
       try{
         const rows=archiveRecords(),query=normalizeArchiveInsight(archiveSearch.value).toLowerCase();
         archiveCount.textContent='('+rows.length+')';
+        $('publicationSummary').textContent='النشر المؤكد يدويًا: '+Object.entries(PUBLICATION_PLATFORMS).map(([p,name])=>name+': '+rows.filter(r=>publicationState(r,p)==='published').length).join(' | ');
         archiveStatus.className='status';
         rows.sort((a,b)=>Math.max(...Object.values(b.outputs).map(o=>Date.parse(o.at||'')||0))-Math.max(...Object.values(a.outputs).map(o=>Date.parse(o.at||'')||0)));
         const visible=rows.filter(r=>normalizeArchiveInsight([SURAHS[r.s-1][0],r.hook,r.ins,r.a1,r.a2].join(' ')).toLowerCase().includes(query));
@@ -984,12 +1053,13 @@
             line.textContent=OUTPUT_LABELS[kind]+': '+(out.status==='requested'?'تم طلب التنزيل':'تنزيل غير مؤكد — تحقق من الملف')+(out.at?' · '+new Date(out.at).toLocaleString('ar'):'')+(out.filename?' · '+out.filename:'');
             info.appendChild(line);
           }
+          info.appendChild(renderPublicationControls(r));
           const open=document.createElement('button');open.type='button';open.className='btn btn-outline';open.style.width='auto';open.style.padding='5px 8px';open.textContent='فتح';
           open.addEventListener('click',()=>{if(!batchBusy&&!exportBusy&&!xImageBusy)applyBatchItem(r);});
           div.append(info,open);archiveList.appendChild(div);
         }
         if(!visible.length)archiveList.textContent=rows.length?'لا توجد نتائج مطابقة.':'لا توجد مخرجات مؤرشفة بعد.';
-      }catch(e){archiveCount.textContent='';showStatus(archiveStatus,'⚠️ تعذر قراءة الأرشيف. لا تستبدله؛ استعد نسخة سليمة قبل التصدير.','err');}
+      }catch(e){archiveCount.textContent='';$('publicationSummary').textContent='';showStatus(archiveStatus,'⚠️ تعذر قراءة الأرشيف. لا تستبدله؛ استعد نسخة سليمة قبل التصدير.','err');}
     }
     archiveSearch.addEventListener('input',renderArchive);
     window.addEventListener('storage',e=>{if(e.key===ARCHIVE_STORAGE&&!batchBusy&&!exportBusy){renderArchive();renderBatchQueue(getBatchItems());}});
@@ -1138,7 +1208,7 @@
           showStatus(renderStatus,(failed?'⚠️ توقف التوليد — ':'✅ انتهت الحلقات المحددة — ')+'تم طلب تنزيل '+completed+'؛ سبق إنجاز '+skipped+'؛ فشل '+failed+'؛ لم تبدأ '+remaining+'.',failed?'err':'ok');
         }
       }finally{
-        batchBusy=false;unlockBatch();renderBatchQueue(items);
+        batchBusy=false;unlockBatch();renderBatchQueue(items);renderArchive();
       }
     }
     renderBatchAllBtn.addEventListener('click',()=>runBatch('pending'));
@@ -2772,7 +2842,7 @@
         ayahAudio?.pause();insightAudio?.pause();combinedStream?.getTracks().forEach(track=>track.stop());
         if(audioCtx&&audioCtx.state!=='closed')await audioCtx.close().catch(()=>{});
         exportBusy=false;unlock();renderBtn.disabled=false;
-        if(!batchBusy)renderBatchQueue(getBatchItems());
+        if(!batchBusy){renderBatchQueue(getBatchItems());renderArchive();}
       }
     }
 
