@@ -31,7 +31,7 @@ await page.selectOption('#bgMotionSelect','photo-forest');
 await page.evaluate(()=>ensureNaturePhoto('photo-forest'));
 const modes=await page.locator('#textAnimSelect option').evaluateAll(a=>a.map(o=>o.value));
 for(const mode of ['reveal','karaoke','lines','static'])assert(modes.includes(mode),mode);
-await page.evaluate(()=>{ayahText.value='﴿إِنَّ مَعَ الْعُسْرِ يُسْرًا﴾';insightText.value='اختبار تقني';});
+await page.evaluate(()=>{surahSelect.value='94';ayahFrom.value='6';ayahTo.value='6';ayahText.value='﴿إِنَّ مَعَ الْعُسْرِ يُسْرًا﴾';insightText.value='اختبار تقني';});
 for(const mode of ['reveal','karaoke']){
  await page.selectOption('#textAnimSelect',mode);
  assert(await page.evaluate(()=>{drawFrame(0,.2,'ayah',0,0);const a=canvas.toDataURL();drawFrame(0,.2,'ayah',.75,0);return a!==canvas.toDataURL();}));
