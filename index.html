@@ -262,7 +262,7 @@
       </div>
       <div style="display:flex; align-items:center; gap:6px;">
         <button type="button" id="installPwaBtn" class="btn btn-gold" style="display:none; width:auto; padding:5px 10px; font-size:11.5px;">📲 تثبيت</button>
-        <span class="badge">v4.0 · VIS-05.5</span>
+        <span class="badge">v4.0 · EXPORT-COMPAT-02</span>
       </div>
     </header>
 
@@ -593,6 +593,7 @@
     </div>
   </div>
 
+  <script src="./mp4-finalizer.js"></script>
   <script>
     const SURAHS = [
       ["الفاتحة",7],["البقرة",286],["آل عمران",200],["النساء",176],["المائدة",120],["الأنعام",165],["الأعراف",206],["الأنفال",75],["التوبة",129],["يونس",109],
@@ -2824,7 +2825,18 @@
         const isMp4 = (recorder.mimeType || '').includes('mp4');
         const ext = isMp4 ? 'mp4' : 'webm';
         if(contentSafetyError()||exportSnapshot()!==snapshot)throw Error('تغير محتوى الحلقة أثناء التصدير؛ لم يحفظ الفيديو.');
-        const outBlob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
+        // EXPORT-COMPAT-02: finalize the container locally before saving; keep encoded samples unchanged.
+        const recordedSeconds=(performance.now()-recordingStarted)/1000;
+        let outBlob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
+        if(isMp4){
+          showStatus(renderStatus,'⏳ جاري التحقق من مدة الفيديو وتجهيز ملف MP4 المتوافق...', 'info');
+          try{
+            const input=new Uint8Array(await outBlob.arrayBuffer());
+            const finalized=finalizeMp4Bytes(input,recordedSeconds);
+            outBlob=new Blob(finalized,{type:'video/mp4'});
+          }catch(e){throw new Error('تعذر تجهيز ملف MP4 آمن للنشر؛ لم يُنزّل الفيديو ولم يُسجل نجاحه. '+e.message);}
+        }
+        if(contentSafetyError()||exportSnapshot()!==snapshot)throw new Error('تغير محتوى الحلقة أثناء تجهيز الملف؛ أعد المحاولة.');
         if(!outBlob.size)throw Error('ملف الفيديو فارغ.');
         if(platformDurationError(profile,(performance.now()-recordingStarted)/1000))throw Error('تجاوز التسجيل حد مدة التصدير؛ لم يُحفظ الفيديو.');
         if(profile.strictMp4&&!isMp4)throw Error('لم ينتج المتصفح ملف MP4 المطلوب.');
