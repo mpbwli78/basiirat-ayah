@@ -262,7 +262,7 @@
       </div>
       <div style="display:flex; align-items:center; gap:6px;">
         <button type="button" id="installPwaBtn" class="btn btn-gold" style="display:none; width:auto; padding:5px 10px; font-size:11.5px;">📲 تثبيت</button>
-        <span class="badge">v4.0 · VIS-05.1</span>
+        <span class="badge">v4.0 · VIS-05.2</span>
       </div>
     </header>
 
@@ -295,8 +295,14 @@
         <textarea id="batchInput" placeholder="مثال:&#10;40|44|44|حين تضيق بك السبل ✨|سلم أمرك لله فهو يدبر لك ما لا يخطر ببالك.&#10;94|5|6|بشارة لكل مهموم 🌿|بعد كل عسر يسران من الله."></textarea>
         <div class="row-2">
           <button type="button" class="btn btn-gold" id="parseBatchBtn">⚡ حفظ القائمة في مهام اليوم</button>
-          <button type="button" class="btn btn-green" id="renderBatchAllBtn" style="font-size:12.5px; padding:10px;">🎬 توليد كل القائمة</button>
+          <button type="button" class="btn btn-green" id="renderBatchAllBtn" style="font-size:12.5px; padding:10px;">🎬 توليد المحدد</button>
         </div>
+        <div class="row-2" style="margin:8px 0;">
+          <button type="button" class="btn btn-outline" id="selectPendingBatchBtn">تحديد غير المنجزة</button>
+          <button type="button" class="btn btn-outline" id="retryFailedBatchBtn">إعادة الفاشلة فقط</button>
+        </div>
+        <small style="color:var(--muted);display:block;margin:6px 0;">«تم التصدير» يعني اكتمال الفيديو وطلب تنزيله من المتصفح، وليس تأكيد حفظه أو نشره. لا تُعاد الحلقات المنجزة ضمن هذه القائمة.</small>
+        <div id="batchSummary" role="status" style="font-size:12px;color:var(--muted);margin:6px 0;"></div>
         <div id="queueContainer" class="queue-list"></div>
       </div>
 
@@ -610,6 +616,7 @@
     const batchInput = $('batchInput');
     const parseBatchBtn = $('parseBatchBtn');
     const renderBatchAllBtn = $('renderBatchAllBtn');
+    const selectPendingBatchBtn=$('selectPendingBatchBtn'),retryFailedBatchBtn=$('retryFailedBatchBtn'),batchSummary=$('batchSummary');
     const queueContainer = $('queueContainer');
     const exportJsonBtn = $('exportJsonBtn');
     const importJsonInput = $('importJsonInput');
@@ -783,20 +790,58 @@
       batchImportBox.style.display = 'none';
     });
 
-    function getBatchItems() {
-      try { return JSON.parse(localStorage.getItem('basiirat_batch_v4') || '[]'); } catch (e) { return []; }
+    // VIS-05.2: durable per-row progress within the current local batch.
+    const BATCH_STORAGE='basiirat_batch_v4';
+    const BATCH_LABELS={pending:'جاهز',running:'جاري الإنتاج',exported:'تم التصدير',failed:'فشل',interrupted:'توقف — تحقق من التنزيل'};
+    function batchRowKey(item){return JSON.stringify([Number(item.s),Number(item.a1),Number(item.a2),String(item.hook||'').trim(),String(item.ins||'').trim()]);}
+    function validBatchRow(item){
+      const s=Number(item.s),a1=Number(item.a1),a2=Number(item.a2);
+      return Number.isInteger(s)&&!!SURAHS[s-1]&&Number.isInteger(a1)&&Number.isInteger(a2)&&a1>=1&&a2>=a1&&a2<=SURAHS[s-1][1]&&a2-a1<=6&&!!String(item.hook||'').trim()&&!!String(item.ins||'').trim();
     }
-
-    function renderBatchQueue(items) {
-      queueContainer.innerHTML = '';
-      items.forEach((item, idx) => {
-        const div = document.createElement('div');
-        div.className = 'queue-item';
-        const sName = SURAHS[Number(item.s) - 1]?.[0] || item.s;
-        div.innerHTML = `<span><strong>${idx + 1}.</strong> سورة ${sName} (${item.a1}${item.a2 > item.a1 ? '-' + item.a2 : ''}) — ${item.hook.slice(0, 26)}...</span><span style="color:var(--gold); font-weight:800;">تشغيل ◀</span>`;
-        div.addEventListener('click', () => {if(!batchBusy&&!exportBusy)applyBatchItem(item);});
-        queueContainer.appendChild(div);
+    function normalizeBatchRow(item){
+      if(!item||typeof item!=='object')item={};
+      let state=Object.hasOwn(BATCH_LABELS,item.state)?item.state:'pending';
+      if(state==='running'&&!batchBusy)state='interrupted';
+      return {s:Number(item.s),a1:Number(item.a1),a2:Number(item.a2),hook:String(item.hook||''),ins:String(item.ins||''),state,
+        selected:state!=='exported'&&item.selected!==false,detail:String(item.detail||''),exportedAt:typeof item.exportedAt==='string'?item.exportedAt:null};
+    }
+    function getBatchItems(){
+      try{const data=JSON.parse(localStorage.getItem(BATCH_STORAGE)||'[]');return Array.isArray(data)?data.map(normalizeBatchRow):[];}catch(e){return [];}
+    }
+    function saveBatchItems(items){
+      try{localStorage.setItem(BATCH_STORAGE,JSON.stringify(items));return true;}
+      catch(e){showStatus(renderStatus,'⚠️ تعذر حفظ تقدم الدفعة؛ توقف الإنتاج لتجنب التكرار.','err');return false;}
+    }
+    function preserveBatchProgress(incoming,previous){
+      const old=new Map(previous.map(item=>[batchRowKey(item),item]));
+      return incoming.map(normalizeBatchRow).map(item=>{
+        const prior=old.get(batchRowKey(item));
+        if(prior?.state==='exported'||(prior&&item.state!=='exported'))return {...item,state:prior.state,selected:prior.selected,detail:prior.detail,exportedAt:prior.exportedAt};
+        return item;
       });
+    }
+    function renderBatchQueue(items){
+      queueContainer.replaceChildren();
+      const counts={pending:0,running:0,exported:0,failed:0,interrupted:0};
+      const busy=batchBusy||exportBusy;
+      items.forEach((item,idx)=>{
+        counts[item.state]++;
+        const div=document.createElement('div');div.className='queue-item';div.style.alignItems='center';div.style.gap='8px';
+        const check=document.createElement('input');check.type='checkbox';check.checked=item.selected;check.disabled=busy||item.state==='exported';
+        check.style.width='auto';check.style.margin='0';check.setAttribute('aria-label','تحديد الحلقة '+(idx+1));
+        check.addEventListener('change',()=>{if(batchBusy||exportBusy)return;item.selected=check.checked;if(!saveBatchItems(items))item.selected=!check.checked;renderBatchQueue(items);});
+        const info=document.createElement('div');info.style.flex='1';info.style.minWidth='0';
+        const title=document.createElement('div');title.textContent=(idx+1)+'. سورة '+(SURAHS[Number(item.s)-1]?.[0]||'غير صالحة')+' ('+item.a1+(item.a2!==item.a1?'–'+item.a2:'')+') — '+item.hook;
+        const status=document.createElement('small');status.style.display='block';status.style.color=item.state==='exported'?'#6ee7b7':(['failed','interrupted'].includes(item.state)?'#fca5a5':'var(--gold)');
+        status.textContent=BATCH_LABELS[item.state]+(item.detail?' — '+item.detail:'');info.append(title,status);
+        const open=document.createElement('button');open.type='button';open.className='btn btn-outline';open.style.width='auto';open.style.padding='5px 8px';open.textContent='فتح';open.disabled=busy;
+        open.addEventListener('click',()=>{if(!batchBusy&&!exportBusy)applyBatchItem(item);});
+        div.append(check,info,open);queueContainer.appendChild(div);
+      });
+      batchSummary.textContent='الإجمالي: '+items.length+' | جاهزة: '+counts.pending+' | منجزة: '+counts.exported+' | فاشلة: '+counts.failed+' | متوقفة: '+counts.interrupted+(counts.running?' | جاري الإنتاج: '+counts.running:'')+' | محددة: '+items.filter(i=>i.selected&&i.state!=='exported').length;
+      renderBatchAllBtn.disabled=busy||!items.some(i=>i.selected&&i.state==='pending');
+      retryFailedBatchBtn.disabled=busy||!items.some(i=>i.selected&&['failed','interrupted'].includes(i.state));
+      selectPendingBatchBtn.disabled=busy||!items.some(i=>i.state!=='exported');
     }
 
     async function applyBatchItem(item) {
@@ -811,50 +856,73 @@
       return await fetchAyahAndAudio();
     }
 
-    parseBatchBtn.addEventListener('click', () => {
-      const lines = batchInput.value.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-      const items = [];
-      for (const line of lines) {
-        const parts = line.split('|');
-        if (parts.length >= 5) {
-          items.push({
-            s: Number(parts[0].trim()) || 1,
-            a1: Number(parts[1].trim()) || 1,
-            a2: Number(parts[2].trim()) || Number(parts[1].trim()) || 1,
-            hook: parts[3].trim(),
-            ins: parts.slice(4).join('|').trim()
-          });
-        }
+    parseBatchBtn.addEventListener('click',()=>{
+      if(batchBusy||exportBusy||fetchBusy)return;
+      const lines=batchInput.value.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+      const items=[],seen=new Set();
+      for(let i=0;i<lines.length;i++){
+        const parts=lines[i].split('|');
+        const item={s:Number(parts[0]?.trim()),a1:Number(parts[1]?.trim()),a2:Number(parts[2]?.trim()),hook:parts[3]?.trim()||'',ins:parts.slice(4).join('|').trim()};
+        if(parts.length<5||!validBatchRow(item)){alert('السطر '+(i+1)+' غير صالح. لم تُستبدل القائمة السابقة.');return;}
+        const key=batchRowKey(item);
+        if(seen.has(key)){alert('السطر '+(i+1)+' مكرر داخل القائمة. لم تُستبدل القائمة السابقة.');return;}
+        seen.add(key);items.push(item);
       }
-      if (items.length === 0) {
-        alert('تأكد من كتابة كل سطر بالصيغة: رقم_السورة|من_آية|إلى_آية|العنوان|البصيرة');
-        return;
-      }
-      localStorage.setItem('basiirat_batch_v4', JSON.stringify(items));
-      renderBatchQueue(items);
-      applyBatchItem(items[0]);
+      if(!items.length){alert('أدخل قائمة البصائر أولاً.');return;}
+      const updated=preserveBatchProgress(items,getBatchItems());
+      if(!saveBatchItems(updated))return;
+      renderBatchQueue(updated);
+      const first=updated.find(i=>i.state==='pending');
+      if(first)applyBatchItem(first);
     });
-
-    renderBatchAllBtn.addEventListener('click', async () => {
-      const items = getBatchItems();
-      if (!items.length) {
-        alert('احفظ قائمة في مهام اليوم أولاً.');
-        return;
-      }
-      if(batchBusy||exportBusy||isRecording||voiceBusy)return;
+    selectPendingBatchBtn.addEventListener('click',()=>{
+      if(batchBusy||exportBusy)return;
+      const items=getBatchItems(),eligible=items.filter(i=>i.state!=='exported');
+      const select=eligible.some(i=>!i.selected);
+      eligible.forEach(i=>i.selected=select);
+      if(saveBatchItems(items))renderBatchQueue(items);
+    });
+    async function runBatch(mode){
+      if(batchBusy||exportBusy||fetchBusy||isRecording||voiceBusy)return;
       if(rawInsightBlob){showStatus(renderStatus,'⚠️ احذف تسجيل البصيرة الحالي قبل التوليد الجماعي؛ لن يستخدم التسجيل نفسه لحلقات مختلفة.','err');return;}
-      batchBusy=true;const unlockBatch=lockContentControls();renderBatchAllBtn.disabled=true;
+      const items=getBatchItems();
+      const indices=items.map((item,i)=>({item,i})).filter(({item})=>item.selected&&(mode==='retry'?['failed','interrupted'].includes(item.state):item.state==='pending')).map(x=>x.i);
+      if(!indices.length){showStatus(renderStatus,'لا توجد حلقات محددة مؤهلة لهذا الإجراء.','');return;}
+      if(indices.some(i=>items[i].state==='interrupted')&&!confirm('قد يكون تنزيل حلقة متوقفة قد بدأ قبل إغلاق التطبيق. تحقق من ملفاتك أولاً. هل تريد إعادة المحاولة؟'))return;
+      batchBusy=true;const unlockBatch=lockContentControls();
+      let completed=0,failed=0,storageFailed=false;
       try{
-      for (let i = 0; i < items.length; i++) {
-        showStatus(renderStatus, `📦 جاري تجهيز وتوليد الحلقة ${i + 1} من ${items.length}...`, '');
-        if(!await applyBatchItem(items[i])||!await renderAndDownload()){
-          showStatus(renderStatus,'⚠️ توقف التوليد عند الحلقة '+(i+1)+'؛ لم يُعلن اكتمال الدفعة. راجع النص والتلاوة ثم أعد المحاولة.','err');return;
+        for(const i of indices){
+          const item=items[i];
+          item.state='running';item.detail='';
+          if(!saveBatchItems(items)){storageFailed=true;break;}
+          renderBatchQueue(items);
+          showStatus(renderStatus,'📦 جاري إنتاج الحلقة '+(i+1)+' من '+items.length+'...','');
+          let ok=false,error='';
+          try{
+            if(!validBatchRow(item))error='مرجع أو نص الحلقة غير صالح';
+            else if(!await applyBatchItem(item))error=fetchStatus.textContent||'تعذر جلب المحتوى';
+            else if(!await renderAndDownload())error=renderStatus.textContent||'تعذر التصدير';
+            else ok=true;
+          }catch(e){error=e.message||'تعذر الإنتاج';}
+          item.state=ok?'exported':'failed';
+          item.detail=ok?'تم طلب التنزيل':error;
+          if(ok){item.selected=false;item.exportedAt=new Date().toISOString();completed++;}else failed++;
+          if(!saveBatchItems(items)){storageFailed=true;break;}
+          renderBatchQueue(items);
+          if(!ok)break; // Preserve VIS-05.1: stop at the first unsafe or failed episode.
+          await new Promise(r=>setTimeout(r,800));
         }
-        await new Promise(r => setTimeout(r, 800));
+        if(!storageFailed){
+          const remaining=indices.length-completed-failed;
+          showStatus(renderStatus,(failed?'⚠️ توقف التوليد — ':'✅ انتهت الحلقات المحددة — ')+'تم طلب تنزيل '+completed+'؛ فشل '+failed+'؛ لم تبدأ '+remaining+'.',failed?'err':'ok');
+        }
+      }finally{
+        batchBusy=false;unlockBatch();renderBatchQueue(items);
       }
-      showStatus(renderStatus, `🎉 اكتمل توليد جميع حلقات القائمة (${items.length} فيديو)!`, 'ok');
-      }finally{batchBusy=false;unlockBatch();renderBatchAllBtn.disabled=false;}
-    });
+    }
+    renderBatchAllBtn.addEventListener('click',()=>runBatch('pending'));
+    retryFailedBatchBtn.addEventListener('click',()=>runBatch('retry'));
 
     exportJsonBtn.addEventListener('click', () => {
       const payload = {
@@ -888,8 +956,9 @@
         invalidateReference();
         if (data.prefs) localStorage.setItem('basiirat_prefs_v4', JSON.stringify(data.prefs));
         if (Array.isArray(data.batch)) {
-          localStorage.setItem('basiirat_batch_v4', JSON.stringify(data.batch));
-          renderBatchQueue(data.batch);
+          const restored=preserveBatchProgress(data.batch,getBatchItems());
+          if(!saveBatchItems(restored))throw Error('تعذر حفظ القائمة');
+          renderBatchQueue(restored);
         }
         if (data.current) {
           if (data.current.surah) surahSelect.value = data.current.surah;
@@ -911,7 +980,7 @@
     });
 
     const initialBatch = getBatchItems();
-    if (initialBatch.length) renderBatchQueue(initialBatch);
+    renderBatchQueue(initialBatch);
 
     presetSelect.addEventListener('change', () => {
       if (!presetSelect.value) return;
@@ -1194,7 +1263,7 @@
       audioPlayer.style.display='none';
     }
     function invalidateReference(clearText=true){
-      ++fetchRevision;fetchController?.abort();fetchController=null;fetchBusy=false;fetchBtn.disabled=false;
+      ++fetchRevision;fetchController?.abort();fetchController=null;fetchBusy=false;fetchBtn.disabled=batchBusy||exportBusy;
       stopContentPreview();clearRecitation();verifiedText=null;
       if(clearText)ayahText.value='';
       audioFallbackBox.style.display='none';
@@ -1289,7 +1358,7 @@
         return false;
       }finally{
         clearTimeout(timer);
-        if(current()){fetchBusy=false;fetchController=null;fetchBtn.disabled=false;drawFrame(0,0.25,'both',1,1);updateSEO();}
+        if(current()){fetchBusy=false;fetchController=null;fetchBtn.disabled=batchBusy||exportBusy;drawFrame(0,0.25,'both',1,1);updateSEO();}
       }
     }
 
