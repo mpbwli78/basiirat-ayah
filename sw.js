@@ -1,4 +1,4 @@
-const CACHE_NAME = 'basiirat-ayah-v4.0-vis05-1-release1';
+const CACHE_NAME = 'basiirat-ayah-v4.0-vis05-2-release1';
 const ASSETS = ['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png','./assets/nature/clouds.webp','./assets/nature/rain.webp','./assets/nature/sea.webp','./assets/nature/mountains.webp','./assets/nature/forest.webp','./assets/nature/sunrise.webp'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE_NAME).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting()));
