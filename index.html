@@ -262,7 +262,7 @@
       </div>
       <div style="display:flex; align-items:center; gap:6px;">
         <button type="button" id="installPwaBtn" class="btn btn-gold" style="display:none; width:auto; padding:5px 10px; font-size:11.5px;">📲 تثبيت</button>
-        <span class="badge">v4.0 · VIS-04.2</span>
+        <span class="badge">v4.0 · VIS-05.1</span>
       </div>
     </header>
 
@@ -365,6 +365,7 @@
       <label>نص الآية / الآيات</label>
       <textarea id="ayahText">﴿فَسَتَذْكُرُونَ مَا أَقُولُ لَكُمْ ۚ وَأُفَوِّضُ أَمْرِي إِلَى اللَّهِ ۚ إِنَّ اللَّهَ بَصِيرٌ بِالْعِبَادِ﴾</textarea>
 
+      <button type="button" class="btn btn-outline" id="confirmAyahTextBtn" style="margin-bottom:8px;">تأكيد مطابقة النص اليدوي للآيات المختارة</button>
       <label>بصيرة الآية</label>
       <textarea id="insightText">حين تعجز حيلتك وتضيق بك السبل، سَلِّم أمرك كله إلى الله؛ فهو يرى تفاصيل ألمك، ويدبّر لك ما لا يخطر ببالك.</textarea>
 
@@ -598,6 +599,7 @@
     let isRecording = false;
     let previewAnimId = null;
     let livePreviewStopFn = null;
+    let fetchRevision=0, fetchController=null, fetchBusy=false, verifiedText=null, verifiedRecitation=null, voiceEpisode=null, exportBusy=false, batchBusy=false;
 
     const $ = id => document.getElementById(id);
     const presetSelect = $('presetSelect');
@@ -792,7 +794,7 @@
         div.className = 'queue-item';
         const sName = SURAHS[Number(item.s) - 1]?.[0] || item.s;
         div.innerHTML = `<span><strong>${idx + 1}.</strong> سورة ${sName} (${item.a1}${item.a2 > item.a1 ? '-' + item.a2 : ''}) — ${item.hook.slice(0, 26)}...</span><span style="color:var(--gold); font-weight:800;">تشغيل ◀</span>`;
-        div.addEventListener('click', () => applyBatchItem(item));
+        div.addEventListener('click', () => {if(!batchBusy&&!exportBusy)applyBatchItem(item);});
         queueContainer.appendChild(div);
       });
     }
@@ -804,7 +806,7 @@
       currentTitleHook = item.hook;
       insightText.value = item.ins;
       if(bgMotionSelect.value==='auto-photo') drawFrame(0,0.25,'both',1,1);
-      await fetchAyahAndAudio();
+      return await fetchAyahAndAudio();
     }
 
     parseBatchBtn.addEventListener('click', () => {
@@ -837,16 +839,19 @@
         alert('احفظ قائمة في مهام اليوم أولاً.');
         return;
       }
-      renderBatchAllBtn.disabled = true;
+      if(batchBusy||exportBusy||isRecording||voiceBusy)return;
+      if(rawInsightBlob){showStatus(renderStatus,'⚠️ احذف تسجيل البصيرة الحالي قبل التوليد الجماعي؛ لن يستخدم التسجيل نفسه لحلقات مختلفة.','err');return;}
+      batchBusy=true;renderBatchAllBtn.disabled=true;
+      try{
       for (let i = 0; i < items.length; i++) {
         showStatus(renderStatus, `📦 جاري تجهيز وتوليد الحلقة ${i + 1} من ${items.length}...`, '');
-        await applyBatchItem(items[i]);
-        await new Promise(r => setTimeout(r, 400));
-        await renderAndDownload();
+        if(!await applyBatchItem(items[i])||!await renderAndDownload()){
+          showStatus(renderStatus,'⚠️ توقف التوليد عند الحلقة '+(i+1)+'؛ لم يُعلن اكتمال الدفعة. راجع النص والتلاوة ثم أعد المحاولة.','err');return;
+        }
         await new Promise(r => setTimeout(r, 800));
       }
-      renderBatchAllBtn.disabled = false;
       showStatus(renderStatus, `🎉 اكتمل توليد جميع حلقات القائمة (${items.length} فيديو)!`, 'ok');
+      }finally{batchBusy=false;renderBatchAllBtn.disabled=false;}
     });
 
     exportJsonBtn.addEventListener('click', () => {
@@ -877,6 +882,8 @@
       if (!file) return;
       try {
         const data = JSON.parse(await file.text());
+        if(exportBusy||batchBusy)return;
+        invalidateReference();
         if (data.prefs) localStorage.setItem('basiirat_prefs_v4', JSON.stringify(data.prefs));
         if (Array.isArray(data.batch)) {
           localStorage.setItem('basiirat_batch_v4', JSON.stringify(data.batch));
@@ -1116,12 +1123,14 @@
       document.body.appendChild(a);a.click();a.remove();
       showStatus(recStatus,'✅ تم طلب تنزيل صوت البصيرة المستقل؛ دون التلاوة أو الفيديو.','ok');
     });
-    function voiceReadyForVideo(){return !isRecording&&!voiceBusy&&(!rawInsightBlob||!!processedInsightUrl);}
+    function voiceReadyForVideo(){return !isRecording&&!voiceBusy&&(!rawInsightBlob||(!!processedInsightUrl&&voiceEpisode===episodeKey()));}
 
     recordInsightBtn.addEventListener('click', async () => {
       if (!isRecording) {
         try {
+          const recordingEpisode=episodeKey();
           const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          if(exportBusy||batchBusy||recordingEpisode!==episodeKey()){stream.getTracks().forEach(t=>t.stop());return;}
           recordedChunks = [];
           mediaRecorder = new MediaRecorder(stream);
           ++voiceRevision; voiceBusy=false; rawInsightBlob=null; clearVoiceUrls(); insightAudioControls.style.display='none';
@@ -1129,6 +1138,7 @@
           mediaRecorder.onstop = async () => {
             stream.getTracks().forEach(t => t.stop());
             rawInsightBlob = new Blob(recordedChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+            voiceEpisode=recordingEpisode;
             insightAudioFile.disabled = false;
             recordInsightBtn.disabled = false;
             await refreshProcessedInsightAudio();
@@ -1152,94 +1162,147 @@
 
     insightAudioFile.addEventListener('change', async (e) => {
       const file = e.target.files[0];
-      if (!file || isRecording) return;
+      if (!file || isRecording || exportBusy || batchBusy) return;
+      if(!confirm('هل يطابق هذا التسجيل نص البصيرة الحالية؟')){e.target.value='';return;}
+      voiceEpisode=episodeKey();
       rawInsightBlob = file;
       await refreshProcessedInsightAudio();
     });
 
     clearInsightAudioBtn.addEventListener('click', () => {
-      ++voiceRevision; voiceBusy=false; rawInsightBlob = null;
+      ++voiceRevision; voiceBusy=false; rawInsightBlob = null; voiceEpisode=null;
       clearVoiceUrls();
       insightAudioFile.value = '';
       insightAudioControls.style.display = 'none';
       recStatus.className = 'status';
     });
 
+    // VIS-05.1: bind verified text, recitation and narration to the current episode.
+    function selectedReference(){
+      const s=Number(surahSelect.value),a1=Number(ayahFrom.value),a2=Number(ayahTo.value)||a1;
+      if(!Number.isInteger(s)||!SURAHS[s-1]||!Number.isInteger(a1)||!Number.isInteger(a2)||a1<1||a2<a1||a2>SURAHS[s-1][1]||a2-a1>6)return null;
+      return {s,a1,a2,key:s+':'+a1+':'+a2,reciter:reciterSelect.value};
+    }
+    function episodeKey(){return JSON.stringify([selectedReference()?.key||null,insightText.value.trim()]);}
+    function stopContentPreview(){if(livePreviewStopFn){livePreviewStopFn();livePreviewStopFn=null;}audioPlayer.pause();}
+    function clearRecitation(){
+      audioPlayer.pause();audioPlayer.removeAttribute('src');audioPlayer.load();
+      if(ayahAudioUrl)URL.revokeObjectURL(ayahAudioUrl);
+      ayahAudioUrl=null;verifiedRecitation=null;localAudioInput.value='';
+      audioPlayer.style.display='none';
+    }
+    function invalidateReference(clearText=true){
+      ++fetchRevision;fetchController?.abort();fetchController=null;fetchBusy=false;fetchBtn.disabled=false;
+      stopContentPreview();clearRecitation();verifiedText=null;
+      if(clearText)ayahText.value='';
+      audioFallbackBox.style.display='none';
+    }
+    function validText(ref){return !!ref&&verifiedText?.key===ref.key&&verifiedText.text===ayahText.value.trim()&&!!verifiedText.text;}
+    function contentSafetyError(){
+      const ref=selectedReference();
+      if(!ref)return 'تحقق من نطاق الآيات (من 1 إلى 7 آيات صحيحة).';
+      if(fetchBusy)return 'انتظر اكتمال جلب الآيات والتلاوة.';
+      if(!validText(ref))return 'اجلب النص القرآني كاملاً أو أكد مطابقته يدويًا للآيات المختارة.';
+      if(!verifiedRecitation||verifiedRecitation.key!==ref.key||verifiedRecitation.reciter!==ref.reciter||!ayahAudioUrl||audioPlayer.src!==ayahAudioUrl)return 'التلاوة غير مرتبطة بالآيات والقارئ الحاليين؛ اجلبها أو ارفع ملفًا مطابقًا.';
+      if(isRecording||voiceBusy)return 'انتظر انتهاء التسجيل أو معالجة الصوت.';
+      if(rawInsightBlob&&voiceEpisode!==episodeKey())return 'صوت البصيرة يخص محتوى آخر؛ احذفه أو سجل/ارفع صوتًا مطابقًا للنص الحالي.';
+      if(rawInsightBlob&&!processedInsightUrl)return 'تعذر تجهيز صوت البصيرة؛ عالج الصوت أو احذفه.';
+      return '';
+    }
+    function exportSnapshot(){return JSON.stringify([selectedReference(),ayahText.value,insightText.value,currentTitleHook,ayahAudioUrl,processedInsightUrl,voiceEpisode]);}
+    function lockContentControls(){
+      const controls=Array.from(document.querySelectorAll('input,textarea,select,button')).filter(el=>!el.disabled);
+      controls.forEach(el=>el.disabled=true);
+      return ()=>controls.forEach(el=>el.disabled=false);
+    }
+    $('confirmAyahTextBtn').addEventListener('click',()=>{
+      const ref=selectedReference();
+      if(exportBusy||batchBusy||fetchBusy||!ref||!ayahText.value.trim()){showStatus(fetchStatus,'⚠️ اختر الآيات وأدخل النص كاملاً أولاً.','err');return;}
+      if(!confirm('هل راجعت النص القرآني كاملاً وتأكدت من مطابقته لسورة '+SURAHS[ref.s-1][0]+'، الآيات '+ref.a1+'–'+ref.a2+'؟'))return;
+      verifiedText={key:ref.key,text:ayahText.value.trim(),source:'manual'};
+      clearRecitation();
+      audioFallbackBox.style.display='grid';
+      directMp3Link.href='https://everyayah.com/data/'+ref.reciter+'/'+pad3(ref.s)+pad3(ref.a1)+'.mp3';
+      showStatus(fetchStatus,'✅ تم تأكيد النص يدويًا. ارفع تلاوة مطابقة لجميع الآيات المختارة.','ok');
+    });
+    // Input invalidates immediately, even before the existing change handler runs.
+    [surahSelect,ayahFrom,ayahTo].forEach(el=>el.addEventListener('input',()=>{if(!exportBusy&&!batchBusy)invalidateReference();}));
+    reciterSelect.addEventListener('input',()=>{if(!exportBusy&&!batchBusy)invalidateReference(false);});
+    ayahText.addEventListener('input',()=>{
+      if(!exportBusy&&!batchBusy){stopContentPreview();verifiedText=null;clearRecitation();}
+    });
+    insightText.addEventListener('input',()=>{
+      if(!exportBusy&&!batchBusy){stopContentPreview();if(rawInsightBlob&&voiceEpisode!==episodeKey())showStatus(recStatus,'⚠️ التسجيل السابق لا يطابق نص البصيرة الحالي؛ أعد التسجيل أو احذفه.','err');}
+    });
+
     async function fetchAyahAndAudio() {
-      const sNum = Number(surahSelect.value);
-      const a1 = Number(ayahFrom.value);
-      let a2 = Number(ayahTo.value) || a1;
-      const maxAyah = SURAHS[sNum - 1][1];
-
-      if (!a1 || a1 < 1 || a1 > maxAyah) {
-        showStatus(fetchStatus, `رقم الآية يجب أن يكون بين 1 و ${maxAyah}`, 'err');
-        return;
-      }
-      if (a2 > maxAyah) a2 = maxAyah;
-      if (a2 - a1 > 6) {
-        a2 = a1 + 6;
-        ayahTo.value = a2;
-      }
-
-      fetchBtn.disabled = true;
-      showStatus(fetchStatus, '⏳ جاري جلب نصوص الآيات والتلاوة الصوتية...', '');
-
-      try {
-        const texts = [];
-        for (let a = a1; a <= a2; a++) {
-          const res = await fetch(`https://api.alquran.cloud/v1/ayah/${sNum}:${a}/quran-uthmani`);
-          const data = await res.json();
-          if (data && data.data && data.data.text) {
-            let txt = data.data.text.trim();
-            if (sNum !== 1 && sNum !== 9 && a === 1) {
-              txt = txt.replace(/^بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ\s*/, '');
-            }
-            texts.push(txt);
-          }
+      if(exportBusy)return false;
+      invalidateReference();
+      const ref=selectedReference();
+      if(!ref){showStatus(fetchStatus,'⚠️ اختر نطاقًا صحيحًا لا يتجاوز 7 آيات، دون اقتطاع تلقائي.','err');return false;}
+      const {s:sNum,a1,a2,reciter}=ref;
+      const rev=fetchRevision, controller=new AbortController();
+      fetchController=controller;fetchBusy=true;fetchBtn.disabled=true;
+      const current=()=>rev===fetchRevision&&selectedReference()?.key===ref.key&&reciterSelect.value===reciter;
+      const timer=setTimeout(()=>controller.abort(),45000);
+      const firstUrl='https://everyayah.com/data/'+reciter+'/'+pad3(sNum)+pad3(a1)+'.mp3';
+      directMp3Link.href=firstUrl;audioFallbackBox.style.display='grid';
+      showStatus(fetchStatus,'⏳ جاري جلب نصوص الآيات والتلاوة الصوتية...','');
+      try{
+        const texts=[];
+        for(let a=a1;a<=a2;a++){
+          const res=await fetch('https://api.alquran.cloud/v1/ayah/'+sNum+':'+a+'/quran-uthmani',{signal:controller.signal});
+          if(!res.ok)throw Error('تعذر جلب النص القرآني');
+          const data=(await res.json()).data;
+          if(!data||Number(data.surah?.number)!==sNum||Number(data.numberInSurah)!==a||typeof data.text!=='string'||!data.text.trim())throw Error('استجابة النص ناقصة أو لا تطابق مرجع الآية');
+          let txt=data.text.trim();
+          if(sNum!==1&&sNum!==9&&a===1)txt=txt.replace(/^بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ\s*/,'');
+          if(!txt.trim())throw Error('نص الآية فارغ');
+          texts.push(txt);
         }
-        if (texts.length > 0) ayahText.value = `﴿${texts.join(' ۝ ')}﴾`;
-      } catch (e) {}
-
-      const reciter = reciterSelect.value;
-      const firstUrl = `https://everyayah.com/data/${reciter}/${pad3(sNum)}${pad3(a1)}.mp3`;
-      directMp3Link.href = firstUrl;
-      audioFallbackBox.style.display = 'grid';
-
-      try {
-        const blobs = [];
-        for (let a = a1; a <= a2; a++) {
-          const url = `https://everyayah.com/data/${reciter}/${pad3(sNum)}${pad3(a)}.mp3`;
-          const audioRes = await fetch(url);
-          if (!audioRes.ok) throw new Error('HTTP ' + audioRes.status);
-          blobs.push(await audioRes.blob());
+        if(!current())return false;
+        ayahText.value='﴿'+texts.join(' ۝ ')+'﴾';
+        verifiedText={key:ref.key,text:ayahText.value,source:'fetched'};
+        const blobs=[];
+        for(let a=a1;a<=a2;a++){
+          const res=await fetch('https://everyayah.com/data/'+reciter+'/'+pad3(sNum)+pad3(a)+'.mp3',{signal:controller.signal});
+          if(!res.ok)throw Error('تعذر جلب التلاوة الكاملة');
+          const blob=await res.blob();
+          if(!blob.size)throw Error('ملف التلاوة فارغ');
+          blobs.push(blob);
         }
-        const finalBlob = await mergeAudioBlobs(blobs);
-        if (ayahAudioUrl) URL.revokeObjectURL(ayahAudioUrl);
-        ayahAudioUrl = URL.createObjectURL(finalBlob);
-        audioPlayer.src = ayahAudioUrl;
-        audioPlayer.style.display = 'block';
-        showStatus(fetchStatus, `✅ تم جلب الآية والتلاوة بنجاح!`, 'ok');
-      } catch (err) {
-        audioPlayer.src = firstUrl;
-        audioPlayer.style.display = 'block';
-        showStatus(fetchStatus, '⚠️ تم جلب النص. إذا منع المتصفح الصوت، استخدم «تحميل MP3 مباشر» ثم «رفع تلاوة من الهاتف».', 'err');
+        const finalBlob=await mergeAudioBlobs(blobs);
+        if(!current()||!validText(ref))return false;
+        ayahAudioUrl=URL.createObjectURL(finalBlob);
+        verifiedRecitation={key:ref.key,reciter,source:'fetched'};
+        audioPlayer.src=ayahAudioUrl;audioPlayer.style.display='block';
+        showStatus(fetchStatus,'✅ تم جلب النص والتلاوة لجميع الآيات المختارة.','ok');
+        return true;
+      }catch(err){
+        if(current()){
+          clearRecitation();
+          if(!validText(ref)){verifiedText=null;ayahText.value='';}
+          showStatus(fetchStatus,'⚠️ لم يكتمل الجلب. التصدير موقوف. '+(validText(ref)?'ارفع تلاوة مطابقة لجميع الآيات أو أعد الجلب.':'أعد الجلب أو أكد النص اليدوي بعد مراجعته.'),'err');
+        }
+        return false;
+      }finally{
+        clearTimeout(timer);
+        if(current()){fetchBusy=false;fetchController=null;fetchBtn.disabled=false;drawFrame(0,0.25,'both',1,1);updateSEO();}
       }
-
-      drawFrame(0, 0.25, 'both', 1.0, 1.0);
-      updateSEO();
-      fetchBtn.disabled = false;
     }
 
-    fetchBtn.addEventListener('click', fetchAyahAndAudio);
+    fetchBtn.addEventListener('click',()=>{if(!batchBusy)fetchAyahAndAudio();});
 
-    localAudioInput.addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      if (ayahAudioUrl) URL.revokeObjectURL(ayahAudioUrl);
-      ayahAudioUrl = URL.createObjectURL(file);
-      audioPlayer.src = ayahAudioUrl;
-      audioPlayer.style.display = 'block';
-      showStatus(fetchStatus, `✅ تم تحميل التلاوة (${file.name}) بنجاح!`, 'ok');
+    localAudioInput.addEventListener('change',e=>{
+      const file=e.target.files[0],ref=selectedReference();
+      if(!file||exportBusy||batchBusy)return;
+      if(fetchBusy||!validText(ref)){e.target.value='';showStatus(fetchStatus,'⚠️ أكد النص القرآني أولاً وانتظر اكتمال الجلب.','err');return;}
+      if(!file.size||!confirm('هل تأكدت أن الملف يتضمن تلاوة جميع الآيات '+ref.a1+'–'+ref.a2+' من سورة '+SURAHS[ref.s-1][0]+' بالترتيب وللقارئ المختار؟')){e.target.value='';return;}
+      clearRecitation();
+      ayahAudioUrl=URL.createObjectURL(file);
+      verifiedRecitation={key:ref.key,reciter:ref.reciter,source:'manual'};
+      audioPlayer.src=ayahAudioUrl;audioPlayer.style.display='block';
+      showStatus(fetchStatus,'✅ تم ربط التلاوة بعد تأكيدك اليدوي.','ok');
     });
 
     document.querySelectorAll('.theme-btn').forEach(btn => {
@@ -2045,11 +2108,8 @@
         livePreviewStopFn = null;
         return;
       }
-      if (!voiceReadyForVideo()) { showStatus(renderStatus,'⚠️ انتظر اكتمال معالجة صوت البصيرة قبل المعاينة.','err'); return; }
-      if (!audioPlayer.src) {
-        showStatus(renderStatus, '⚠️ اجلب الآية والتلاوة أولاً لتجربة المزامنة مع الصوت.', 'err');
-        return;
-      }
+      const safetyError=contentSafetyError();
+      if(exportBusy||batchBusy||safetyError){if(safetyError)showStatus(renderStatus,'⚠️ '+safetyError,'err');return;}
       if (previewAnimId) { cancelAnimationFrame(previewAnimId); previewAnimId = null; testAnimBtn.textContent = '▶ معاينة سريعة'; }
 
       liveAudioPreviewBtn.textContent = '⏹ إيقاف الصوت';
@@ -2185,11 +2245,11 @@
     });
 
     async function renderAndDownload() {
-      if (!voiceReadyForVideo()) { showStatus(renderStatus,'⚠️ انتظر اكتمال معالجة صوت البصيرة أو احذفه قبل التصدير.','err'); return; }
-      if (!audioPlayer.src) {
-        showStatus(renderStatus, '⚠️ اضغط أولاً على «جلب الآيات والتلاوة تلقائياً» في الخطوة 1.', 'err');
-        return;
-      }
+      if(exportBusy)return false;
+      const safetyError=contentSafetyError();
+      if(safetyError){showStatus(renderStatus,'⚠️ '+safetyError,'err');return false;}
+      const snapshot=exportSnapshot();
+      exportBusy=true;const unlock=lockContentControls();
       if (livePreviewStopFn) { livePreviewStopFn(); livePreviewStopFn = null; }
       if (previewAnimId) { cancelAnimationFrame(previewAnimId); previewAnimId = null; testAnimBtn.textContent = '▶ معاينة سريعة'; }
 
@@ -2383,7 +2443,9 @@
 
         const isMp4 = (recorder.mimeType || '').includes('mp4');
         const ext = isMp4 ? 'mp4' : 'webm';
+        if(contentSafetyError()||exportSnapshot()!==snapshot)throw Error('تغير محتوى الحلقة أثناء التصدير؛ لم يحفظ الفيديو.');
         const outBlob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
+        if(!outBlob.size)throw Error('ملف الفيديو فارغ.');
         const url = URL.createObjectURL(outBlob);
 
         const sNum = Number(surahSelect.value);
@@ -2399,14 +2461,15 @@
 
         progressFill.style.width = '100%';
         showStatus(renderStatus, `✅ اكتمل الفيديو وحُفظ باسم basiirat-ayah-${sNum}-${tag}.${ext} — انسخ العنوان والوصف بالأسفل وانشره الآن!`, 'ok');
+        return true;
       } catch (err) {
-        showStatus(renderStatus, '⚠️ ' + err.message, 'err');
+        showStatus(renderStatus, '⚠️ ' + err.message, 'err');return false;
       } finally {
-        renderBtn.disabled = false;
+        exportBusy=false;unlock();renderBtn.disabled=false;
       }
     }
 
-    renderBtn.addEventListener('click', renderAndDownload);
+    renderBtn.addEventListener('click',()=>{if(!batchBusy)renderAndDownload();});
 
     async function copyText(txt, label) {
       try {
