@@ -1,0 +1,38 @@
+name: VIS-04.2 isolated candidate
+on:
+  push:
+    branches: [vis04-2-smart-background-candidate]
+    paths: [index.html, sw.js, '.github/workflows/vis04-2.yml', 'tests/vis04-2/**']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Ensure FFmpeg on isolated runner
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg
+          fi
+      - name: Verify unchanged local assets
+        run: |
+          python3 -c "import json,pathlib,hashlib; p=pathlib.Path('assets/nature'); a=json.loads((p/'manifest.json').read_text()); assert len(a)==6; assert all(hashlib.sha256((p/(x['scene']+'.webp')).read_bytes()).hexdigest()==x['sha256'] for x in a)"
+      - name: Verify syntax and prepare browser
+        run: |
+          python3 -c "from pathlib import Path; s=Path('index.html').read_text(); Path('/tmp/vis04-1b-app.js').write_text(s.split('<script>')[1].split('</script>')[0])"
+          node --check /tmp/vis04-1b-app.js
+          node --check sw.js
+          npm install --prefix /tmp/vis04-1b-node --no-audit --no-fund playwright@1.51.1
+          curl -fLsS --max-time 30 https://everyayah.com/data/Alafasy_128kbps/094006.mp3 -o /tmp/vis04-1b-recitation.mp3
+          ffmpeg -hide_banner -loglevel error -f lavfi -i 'sine=frequency=350:duration=1.2' -y /tmp/vis04-1b-voice.wav
+      - name: Browser test and inspect MP4 streams
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/vis04-http.log 2>&1 &
+          NODE_PATH=/tmp/vis04-1b-node/node_modules node tests/vis04-2/browser.cjs
+          ffprobe -v error -show_entries stream=codec_type,codec_name,width,height:format=format_name -of json /tmp/vis04-1b-output.mp4 | tee /tmp/vis04-streams.json
+          python3 -c "import json; d=json.load(open('/tmp/vis04-streams.json')); assert 'mp4' in d['format']['format_name'].split(','), d['format']; s=d['streams']; assert any(x['codec_type']=='video' and x.get('width')==1080 and x.get('height')==1920 for x in s); assert any(x['codec_type']=='audio' for x in s)"
