@@ -262,7 +262,7 @@
       </div>
       <div style="display:flex; align-items:center; gap:6px;">
         <button type="button" id="installPwaBtn" class="btn btn-gold" style="display:none; width:auto; padding:5px 10px; font-size:11.5px;">📲 تثبيت</button>
-        <span class="badge">v4.0 · VIS-05.2</span>
+        <span class="badge">v4.0 · VIS-05.3</span>
       </div>
     </header>
 
@@ -548,13 +548,22 @@
       </div>
 
       <div style="margin-top:12px;">
+        <label>منصات التصدير (فيديو واحد للمنصات المحددة)</label>
+        <div class="row-2" style="margin-bottom:8px;">
+          <label><input type="checkbox" name="exportPlatform" value="youtube" checked style="width:auto;"> YouTube Shorts</label>
+          <label><input type="checkbox" name="exportPlatform" value="facebook" style="width:auto;"> Facebook Reels</label>
+          <label><input type="checkbox" name="exportPlatform" value="tiktok" style="width:auto;"> TikTok</label>
+          <label><input type="checkbox" name="exportPlatform" value="x" style="width:auto;"> X</label>
+        </div>
+        <small id="platformProfileHint" style="display:block;color:var(--muted);margin:7px 0;"></small>
         <button type="button" class="btn btn-green" id="renderBtn">🎬 توليد وتحميل الفيديو جاهزاً للنشر</button>
       </div>
       <div class="progress-bar" id="progressBar"><div class="progress-fill" id="progressFill"></div></div>
       <div id="renderStatus" class="status"></div>
 
       <div style="margin-top:14px;">
-        <label>بيانات النشر ليوتيوب شورتس (تتحدث تلقائياً):</label>
+        <label>بيانات النشر حسب المنصة (تتحدث تلقائياً):</label>
+        <select id="metadataPlatform" aria-label="منصة بيانات النشر"><option value="youtube">YouTube Shorts</option><option value="facebook">Facebook Reels</option><option value="tiktok">TikTok</option><option value="x">X</option></select>
         <div class="seo-box" id="seoPreview"></div>
         <div class="row-2">
           <button type="button" class="btn btn-outline" id="copyTitleBtn">📋 نسخ العنوان فقط</button>
@@ -681,6 +690,7 @@
     const progressFill = $('progressFill');
     const renderStatus = $('renderStatus');
     const seoPreview = $('seoPreview');
+    const platformChecks=Array.from(document.querySelectorAll('[name="exportPlatform"]')),metadataPlatform=$('metadataPlatform'),platformProfileHint=$('platformProfileHint');
     const copyTitleBtn = $('copyTitleBtn');
     const copyDescBtn = $('copyDescBtn');
     const copyStatus = $('copyStatus');
@@ -697,6 +707,8 @@
       try {
         const saved = JSON.parse(localStorage.getItem('basiirat_prefs_v4') || '{}');
         if (saved.reciter) reciterSelect.value = saved.reciter;
+        if(Array.isArray(saved.exportPlatforms)){const valid=platformChecks.filter(el=>saved.exportPlatforms.includes(el.value));if(valid.length)platformChecks.forEach(el=>el.checked=valid.includes(el));}
+        if(Array.from(metadataPlatform.options).some(o=>o.value===saved.metadataPlatform))metadataPlatform.value=saved.metadataPlatform;
         if (saved.theme) {
           currentTheme = saved.theme;
           document.querySelectorAll('.theme-btn').forEach(b => b.classList.toggle('active', b.dataset.theme === currentTheme));
@@ -722,6 +734,7 @@
       try {
         localStorage.setItem('basiirat_prefs_v4', JSON.stringify({
           reciter: reciterSelect.value,
+          exportPlatforms: selectedPlatforms(), metadataPlatform:metadataPlatform.value,
           theme: currentTheme,
           textAnim: textAnimSelect.value,
           vis01: true,
@@ -759,15 +772,56 @@
       return a2 > a1 ? `[سورة ${sName}: ${a1}-${a2}]` : `[سورة ${sName}: ${a1}]`;
     }
 
-    function updateSEO() {
-      const sNum = Number(surahSelect.value);
-      const sName = SURAHS[sNum - 1][0];
-      const ref = getRefString();
-      const title = `${currentTitleHook} | بصيرة آية`;
-      const desc = `${ayahText.value.trim()} ${ref}\n\nبصيرة الآية:\n${insightText.value.trim()}\n\nاشترك في قناة «بصيرة آية» لتصلك بصيرة قرآنية يومية قصيرة تلامس القلب.\n\n#بصيرة_آية #القرآن_الكريم #سورة_${sName.replace(/\s+/g,'_')} #تلاوات_خاشعة #تدبر #Shorts`;
-      seoPreview.textContent = `📌 العنوان:\n${title}\n\n📝 الوصف:\n${desc}`;
-      return { title, desc };
+    // VIS-05.3: local platform preparation, not account connection or publication.
+    const PLATFORM_RULES=Object.freeze({
+      youtube:{label:'YouTube Shorts',max:180},
+      facebook:{label:'Facebook Reels',max:180},
+      tiktok:{label:'TikTok',max:180},
+      x:{label:'X',max:140}
+    });
+    function selectedPlatforms(){return platformChecks.filter(el=>el.checked).map(el=>el.value);}
+    function exportProfile(platforms=selectedPlatforms()){
+      const valid=platforms.filter(p=>Object.hasOwn(PLATFORM_RULES,p));
+      return {platforms:valid,width:valid.includes('x')?720:1080,height:valid.includes('x')?1280:1920,max:valid.length?Math.min(...valid.map(p=>PLATFORM_RULES[p].max)):0,strictMp4:valid.some(p=>p!=='youtube')};
     }
+    function platformDurationError(profile,seconds){
+      if(!profile.platforms.length)return 'اختر منصة واحدة على الأقل.';
+      if(!Number.isFinite(seconds)||seconds<=0)return 'مدة الفيديو غير صالحة.';
+      return seconds>profile.max?'مدة الفيديو تتجاوز حد إعداد التصدير ('+profile.max+' ثانية). اختر نطاقًا أقصر أو غيّر المنصات؛ لن تُقص التلاوة تلقائيًا.':'';
+    }
+    function platformMimeCandidates(profile){
+      const mp4=['video/mp4;codecs=avc1,mp4a.40.2','video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4'];
+      return profile.strictMp4?mp4:[...mp4,'video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+    }
+    function preferredCodec(mime){return /avc1|h264/i.test(mime)&&/mp4a|aac/i.test(mime);}
+    function clipLabel(value,max){
+      const chars=Array.from(String(value||'').replace(/\s+/g,' ').trim());
+      return chars.length<=max?chars.join(''):chars.slice(0,max-1).join('').trimEnd()+'…';
+    }
+    function buildPlatformMetadata(platform){
+      const ref=getRefString(),sName=SURAHS[Number(surahSelect.value)-1][0];
+      const hook=String(currentTitleHook||'بصيرة قرآنية').trim();
+      const title=clipLabel(hook,100-' | بصيرة آية'.length)+' | بصيرة آية';
+      const tags='#بصيرة_آية #القرآن_الكريم #تدبر';
+      const body=ayahText.value.trim()+' '+ref+'\n\nبصيرة الآية:\n'+insightText.value.trim();
+      if(platform==='x'){
+        const suffix='\n'+ref+'\n#بصيرة_آية #القرآن_الكريم';
+        const post=clipLabel(hook,Math.max(1,140-Array.from(suffix).length))+suffix;
+        return {title:clipLabel(hook,100),desc:post};
+      }
+      if(platform==='tiktok')return {title:clipLabel(hook,100),desc:hook+'\n'+ref+'\n'+insightText.value.trim()+'\n'+tags+' #تلاوة'};
+      if(platform==='facebook')return {title,desc:hook+'\n\n'+body+'\n\nتابع «بصيرة آية» للمزيد.\n'+tags};
+      return {title,desc:body+'\n\nاشترك في قناة «بصيرة آية» لتصلك بصيرة قرآنية يومية قصيرة تلامس القلب.\n\n#بصيرة_آية #القرآن_الكريم #سورة_'+sName.replace(/\s+/g,'_')+' #تلاوات_خاشعة #تدبر #Shorts'};
+    }
+    function updateSEO(){
+      const profile=exportProfile(),p=metadataPlatform.value;
+      platformProfileHint.textContent=profile.platforms.length?'ملف واحد · '+profile.width+'×'+profile.height+' · 30 إطار/ثانية · حد إعداد التصدير '+profile.max+' ثانية · MP4 مفضل، H.264/AAC عند دعم الجهاز. حدود TikTok/Facebook الفعلية قد تختلف حسب الحساب.':'اختر منصة واحدة على الأقل قبل التصدير.';
+      const data=buildPlatformMetadata(p);
+      seoPreview.textContent='📌 '+PLATFORM_RULES[p].label+'\nالعنوان:\n'+data.title+'\n\nالوصف / نص المنشور:\n'+data.desc;
+      return data;
+    }
+    platformChecks.forEach(el=>el.addEventListener('change',()=>{if(el.checked&&!selectedPlatforms().includes(metadataPlatform.value))metadataPlatform.value=el.value;savePrefs();updateSEO();}));
+    metadataPlatform.addEventListener('change',()=>{savePrefs();updateSEO();});
 
     document.querySelectorAll('[data-quick]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -2329,6 +2383,8 @@
       if(exportBusy)return false;
       const safetyError=contentSafetyError();
       if(safetyError){showStatus(renderStatus,'⚠️ '+safetyError,'err');return false;}
+      const profile=exportProfile();
+      if(!profile.platforms.length){showStatus(renderStatus,'⚠️ اختر منصة واحدة على الأقل.','err');return false;}
       const snapshot=exportSnapshot();
       exportBusy=true;const unlock=lockContentControls();
       if (livePreviewStopFn) { livePreviewStopFn(); livePreviewStopFn = null; }
@@ -2370,6 +2426,8 @@
         const pauseBetween = insightAudio ? (Number(pauseGapSlider.value) || 0.6) : 0;
         const tailSeconds = 2.5;
         const totalDuration = ayahDur + pauseBetween + insightDur + silentDur + tailSeconds;
+        const durationError=platformDurationError(profile,totalDuration);
+        if(durationError)throw Error(durationError);
 
         const analyser = audioCtx.createAnalyser();
         analyser.fftSize = 64;
@@ -2398,29 +2456,29 @@
           customBgVideo.play();
         }
 
-        const canvasStream = canvas.captureStream(30);
+        // Keep the approved drawing canvas unchanged; scale the captured output only for X.
+        const outputCanvas=profile.width===canvas.width?canvas:document.createElement('canvas');
+        let outputCtx=null;
+        if(outputCanvas!==canvas){outputCanvas.width=profile.width;outputCanvas.height=profile.height;outputCtx=outputCanvas.getContext('2d');}
+        const copyOutputFrame=()=>{if(outputCtx)outputCtx.drawImage(canvas,0,0,profile.width,profile.height);};
+        copyOutputFrame();
+        const canvasStream = outputCanvas.captureStream(30);
         combinedStream = new MediaStream([
           ...canvasStream.getVideoTracks(),
           ...dest.stream.getAudioTracks()
         ]);
 
-        const mimeTypes = [
-          'video/mp4;codecs=avc1,mp4a.40.2',
-          'video/mp4',
-          'video/webm;codecs=vp9,opus',
-          'video/webm;codecs=vp8,opus',
-          'video/webm'
-        ];
-        const supportedMime = mimeTypes.find(m => MediaRecorder.isTypeSupported(m)) || '';
-        recorder = supportedMime
-          ? new MediaRecorder(combinedStream, { mimeType: supportedMime, videoBitsPerSecond: 4800000 })
-          : new MediaRecorder(combinedStream);
+        const supportedMime=platformMimeCandidates(profile).find(m=>MediaRecorder.isTypeSupported(m))||'';
+        if(!supportedMime)throw Error('المتصفح لا يدعم صيغة التصدير المطلوبة؛ جرّب متصفحًا آخر أو اختر YouTube فقط.');
+        recorder=new MediaRecorder(combinedStream,{mimeType:supportedMime,videoBitsPerSecond:4800000});
 
         const chunks = [];
         recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
         const recordingDone = new Promise(resolve => { recorder.onstop = resolve; recorder.onerror=e=>{playbackError=e.error||Error('تعذر تسجيل الفيديو');resolve();}; });
 
         if (revealMode) drawFrame(0, 0, 'ayah', 0, 0);
+        copyOutputFrame();
+        const recordingStarted=performance.now();
         recorder.start(250);
         await ayahAudio.play();
 
@@ -2495,6 +2553,7 @@
           }
 
           drawFrame(elapsed, avgLevel, phase, aProg, iProg);
+          copyOutputFrame();
 
           const pct = Math.min(100, Math.round((elapsed / totalDuration) * 100));
           progressFill.style.width = pct + '%';
@@ -2521,6 +2580,9 @@
         if(contentSafetyError()||exportSnapshot()!==snapshot)throw Error('تغير محتوى الحلقة أثناء التصدير؛ لم يحفظ الفيديو.');
         const outBlob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
         if(!outBlob.size)throw Error('ملف الفيديو فارغ.');
+        if(platformDurationError(profile,(performance.now()-recordingStarted)/1000))throw Error('تجاوز التسجيل حد مدة التصدير؛ لم يُحفظ الفيديو.');
+        if(profile.strictMp4&&!isMp4)throw Error('لم ينتج المتصفح ملف MP4 المطلوب.');
+        if(profile.platforms.includes('x')&&outBlob.size>512000000)throw Error('تجاوز الملف حد الحجم المحدد لحساب X المجاني.');
         const url = URL.createObjectURL(outBlob);
 
         const sNum = Number(surahSelect.value);
@@ -2535,7 +2597,7 @@
         a.remove();
 
         progressFill.style.width = '100%';
-        showStatus(renderStatus, `✅ اكتمل الفيديو وحُفظ باسم basiirat-ayah-${sNum}-${tag}.${ext} — انسخ العنوان والوصف بالأسفل وانشره الآن!`, 'ok');
+        showStatus(renderStatus, '✅ تم إنشاء ملف واحد وطلب تنزيله للمنصات: '+profile.platforms.map(p=>PLATFORM_RULES[p].label).join('، ')+' — '+profile.width+'×'+profile.height+' '+ext.toUpperCase()+'. '+(preferredCodec(recorder.mimeType||'')?'الترميز H.264/AAC.':'تنبيه: الترميز المفضل H.264/AAC غير مؤكد؛ تحقق من قبول الملف في المنصة قبل النشر.')+' اختر بيانات كل منصة بالأسفل.','ok');
         return true;
       } catch (err) {
         showStatus(renderStatus, '⚠️ ' + err.message, 'err');return false;
