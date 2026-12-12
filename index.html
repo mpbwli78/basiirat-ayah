@@ -262,7 +262,7 @@
       </div>
       <div style="display:flex; align-items:center; gap:6px;">
         <button type="button" id="installPwaBtn" class="btn btn-gold" style="display:none; width:auto; padding:5px 10px; font-size:11.5px;">📲 تثبيت</button>
-        <span class="badge">v4.0 · VIS-04.1</span>
+        <span class="badge">v4.0 · VIS-04.1B</span>
       </div>
     </header>
 
@@ -483,9 +483,17 @@
           <option value="nature-forest">غابة وأشجار متمايلة</option>
           <option value="nature-sunrise">شروق ونور ذهبي</option>
         </optgroup>
+        <optgroup label="مشاهد فوتوغرافية واقعية متحركة">
+          <option value="photo-clouds">سحب وأفق — واقعية</option>
+          <option value="photo-rain">مطر هادئ — واقعية</option>
+          <option value="photo-sea">بحر وأمواج — واقعية</option>
+          <option value="photo-mountains">جبال وضباب — واقعية</option>
+          <option value="photo-forest">غابة وأشجار — واقعية</option>
+          <option value="photo-sunrise">شروق الشمس — واقعية</option>
+        </optgroup>
       </select>
 
-      <small style="display:block;color:var(--muted);margin-bottom:9px">مشاهد الطبيعة رسوم متحركة مدمجة، بلا تنزيل أو اتصال بخدمة خارجية. الخلفية المرفوعة لها الأولوية؛ اختر «الخلفية المدمجة» لاستعادة المشهد المختار.</small>
+      <small style="display:block;color:var(--muted);margin-bottom:9px">تتوفر الرسوم الأصلية وست صور واقعية محلية بحركة كاميرا وتأثيرات هادئة، دون خدمة خارجية أثناء الاستخدام. الخلفية المرفوعة لها الأولوية؛ اختر «الخلفية المدمجة» لاستعادة المشهد المختار.</small>
       <div class="row-2" style="margin-bottom:9px;">
         <label class="btn btn-outline" style="margin:0; cursor:pointer;">
           🎞️ خلفية فيديو (MP4) أو صورة
@@ -1617,6 +1625,70 @@
       ctx.restore();
     }
 
+    // VIS-04.1B: local photographic backgrounds only; legacy drawing remains untouched.
+    const PHOTO_SCENES = Object.freeze({"photo-clouds":"./assets/nature/clouds.webp","photo-rain":"./assets/nature/rain.webp","photo-sea":"./assets/nature/sea.webp","photo-mountains":"./assets/nature/mountains.webp","photo-forest":"./assets/nature/forest.webp","photo-sunrise":"./assets/nature/sunrise.webp"});
+    const photoLoads = new Map();
+    function ensureNaturePhoto(name) {
+      if (!Object.prototype.hasOwnProperty.call(PHOTO_SCENES,name)) return Promise.resolve(null);
+      if (photoLoads.has(name)) return photoLoads.get(name).promise;
+      const image = new Image();
+      const entry = {image:null,promise:null};
+      entry.promise = new Promise(resolve => {
+        let settled=false;
+        const finish = value => {
+          if(settled)return;
+          settled=true;
+          clearTimeout(timer);
+          image.onload=null; image.onerror=null;
+          entry.image=value;
+          if(!value) photoLoads.delete(name);
+          resolve(value);
+        };
+        const timer=setTimeout(()=>finish(null),10000);
+        image.onload=()=>finish(image.naturalWidth>0?image:null);
+        image.onerror=()=>finish(null);
+        image.src=PHOTO_SCENES[name];
+      });
+      photoLoads.set(name,entry);
+      entry.promise.then(image=>{
+        if(image && bgMotionSelect.value===name && !customBgImg && !customBgVideo &&
+           !previewAnimId && !livePreviewStopFn && !renderBtn.disabled) drawFrame(0,.25,'both',1,1);
+      });
+      return entry.promise;
+    }
+    function drawPhotoNature(c,name,time,W,H) {
+      const image=photoLoads.get(name)?.image;
+      if(!image) {
+        ensureNaturePhoto(name);
+        return drawNatureScene(c,name.replace('photo-','nature-'),time,W,H);
+      }
+      const t=Number.isFinite(time)?Math.max(0,time):0;
+      const zoom=1.10+.045*(1-Math.cos(t*.16));
+      const scale=Math.max(W/image.naturalWidth,H/image.naturalHeight)*zoom;
+      const w=image.naturalWidth*scale,h=image.naturalHeight*scale;
+      const x=(W-w)/2+(w-W)*.27*Math.sin(t*.14);
+      const y=(H-h)/2+(h-H)*.22*Math.sin(t*.12+.7);
+      c.save();
+      c.drawImage(image,x,y,w,h);
+      if(name==='photo-rain'){
+        c.strokeStyle='rgba(215,235,245,.16)';c.lineWidth=1.5;c.beginPath();
+        for(let i=0;i<34;i++){
+          const px=(i*137.71+t*19)%W,py=(i*223.13+t*(105+i%5*14))%H;
+          c.moveTo(px,py);c.lineTo(px-6,py+22+i%5*3);
+        }
+        c.stroke();
+      } else {
+        const glow=c.createRadialGradient(W*(.5+.28*Math.sin(t*.11)),H*.28,0,W*.5,H*.35,W*.85);
+        glow.addColorStop(0,name==='photo-sunrise'?'rgba(255,210,135,.13)':'rgba(220,237,250,.065)');
+        glow.addColorStop(1,'rgba(220,237,250,0)');
+        c.fillStyle=glow;c.fillRect(0,0,W,H);
+      }
+      const shade=c.createLinearGradient(0,0,0,H);
+      shade.addColorStop(0,'rgba(4,10,19,.20)');shade.addColorStop(.5,'rgba(4,10,19,.30)');shade.addColorStop(1,'rgba(4,10,19,.43)');
+      c.fillStyle=shade;c.fillRect(0,0,W,H);
+      c.restore();return true;
+    }
+
     // VIS-04.1: original, deterministic procedural landscapes. No audio, network or assets.
     const NATURE_SCENES = Object.freeze(['nature-clouds','nature-rain','nature-sea','nature-mountains','nature-forest','nature-sunrise']);
     function drawNatureScene(c, name, time, W=1080, H=1920) {
@@ -1740,6 +1812,8 @@
         ctx.drawImage(customBgImg, (W - iw) / 2, (H - ih) / 2, iw, ih);
         ctx.fillStyle = 'rgba(5, 8, 17, 0.36)';
         ctx.fillRect(0, 0, W, H);
+      } else if (Object.prototype.hasOwnProperty.call(PHOTO_SCENES,bgMotion)) {
+        drawPhotoNature(ctx,bgMotion,t,W,H);
       } else if (NATURE_SCENES.includes(bgMotion)) {
         drawNatureScene(ctx,bgMotion,t,W,H);
       } else {
@@ -2077,6 +2151,9 @@
         const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         await audioCtx.resume();
 
+        if (!customBgVideo && !customBgImg && Object.prototype.hasOwnProperty.call(PHOTO_SCENES,bgMotionSelect.value)) {
+          if (!await ensureNaturePhoto(bgMotionSelect.value)) { await audioCtx.close(); throw new Error('تعذر تحميل الخلفية الواقعية؛ أعد المحاولة أو اختر خلفية أخرى.'); }
+        }
         const ayahAudio = new Audio();
         ayahAudio.crossOrigin = 'anonymous';
         ayahAudio.src = ayahAudioUrl || audioPlayer.src;
@@ -2323,7 +2400,7 @@
     });
 
     if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update()).catch(() => {});
     }
   </script>
 </body>

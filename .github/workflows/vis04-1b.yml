@@ -1,0 +1,34 @@
+name: VIS-04.1B isolated candidate
+on:
+  push:
+    branches: [vis04-1b-photo-candidate]
+    paths: [index.html, sw.js, '.github/workflows/vis04-1b.yml', 'tests/vis04-1b/**']
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd719aabdec2f7cdea389b07e0be0d81c50f5
+      - name: Build local licensed photo assets
+        run: python3 tests/vis04-1b/fetch-assets.py
+      - name: Preserve local assets on candidate only
+        run: |
+          git add assets/nature
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Embed six licensed portrait photo assets [skip ci]"
+          git push origin HEAD:vis04-1b-photo-candidate
+      - name: Verify syntax and prepare browser
+        run: |
+          python3 -c "from pathlib import Path; s=Path('index.html').read_text(); Path('/tmp/vis04-1b-app.js').write_text(s.split('<script>')[1].split('</script>')[0])"
+          node --check /tmp/vis04-1b-app.js
+          node --check sw.js
+          npm install --prefix /tmp/vis04-1b-node --no-audit --no-fund playwright@1.51.1
+          curl -fLsS --max-time 30 https://everyayah.com/data/Alafasy_128kbps/103001.mp3 -o /tmp/vis04-1b-recitation.mp3
+          ffmpeg -hide_banner -loglevel error -f lavfi -i 'sine=frequency=350:duration=1.2' -y /tmp/vis04-1b-voice.wav
+      - name: Browser test and inspect MP4 streams
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/vis04-http.log 2>&1 &
+          NODE_PATH=/tmp/vis04-1b-node/node_modules node tests/vis04-1b/browser.cjs
+          ffprobe -v error -show_entries stream=codec_type,codec_name,width,height -of json /tmp/vis04-1b-output.mp4 | tee /tmp/vis04-streams.json
+          python3 -c "import json; s=json.load(open('/tmp/vis04-streams.json'))['streams']; assert any(x['codec_type']=='video' and x.get('width')==1080 and x.get('height')==1920 for x in s); assert any(x['codec_type']=='audio' for x in s)"

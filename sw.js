@@ -1,31 +1,16 @@
-const CACHE_NAME = 'basiirat-ayah-v4.0-vis04-1-release1';
-const ASSETS = [
-  './',
-  './index.html',
-  './manifest.json',
-  './icon-192.png',
-  './icon-512.png'
-];
-
-self.addEventListener('install', (e) => {
-  e.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
-  );
+const CACHE_NAME = 'basiirat-ayah-v4.0-vis04-1b-release1';
+const ASSETS = ['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png','./assets/nature/clouds.webp','./assets/nature/rain.webp','./assets/nature/sea.webp','./assets/nature/mountains.webp','./assets/nature/forest.webp','./assets/nature/sunrise.webp'];
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE_NAME).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting()));
 });
-
-self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
-  );
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('basiirat-ayah-')&&k!==CACHE_NAME).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));
 });
-
-self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET') return;
-  const url = new URL(e.request.url);
-  if (url.origin !== location.origin) return;
-  e.respondWith(
-    caches.match(e.request).then((cached) => cached || fetch(e.request))
-  );
+self.addEventListener('fetch', e => {
+  if(e.request.method!=='GET'||new URL(e.request.url).origin!==location.origin)return;
+  if(e.request.mode==='navigate'){
+    e.respondWith(fetch(e.request).then(response=>{if(!response.ok)throw Error('navigation unavailable');return response;}).catch(async()=>{const cache=await caches.open(CACHE_NAME);return await cache.match('./index.html')||Response.error();}));
+  }else{
+    e.respondWith(caches.open(CACHE_NAME).then(async cache=>await cache.match(e.request)||fetch(e.request)));
+  }
 });
