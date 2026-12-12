@@ -262,7 +262,7 @@
       </div>
       <div style="display:flex; align-items:center; gap:6px;">
         <button type="button" id="installPwaBtn" class="btn btn-gold" style="display:none; width:auto; padding:5px 10px; font-size:11.5px;">📲 تثبيت</button>
-        <span class="badge">v4.0 · VIS-04.1B</span>
+        <span class="badge">v4.0 · VIS-04.2</span>
       </div>
     </header>
 
@@ -472,7 +472,8 @@
 
       <label>نمط حركة الخلفية</label>
       <select id="bgMotionSelect">
-        <option value="rays">أشعة نور سماوية متحركة + ذرات ضوء ذهبية</option>
+        <option value="auto-photo">✨ اختيار ذكي حسب موضوع البصيرة</option>
+        <option value="rays" selected>أشعة نور سماوية متحركة + ذرات ضوء ذهبية</option>
         <option value="aurora">تموج لوني هادئ يتنفس مع التلاوة</option>
         <option value="calm">ذرات ضوء بطيئة فقط</option>
         <optgroup label="مشاهد الطبيعة المتحركة">
@@ -493,7 +494,8 @@
         </optgroup>
       </select>
 
-      <small style="display:block;color:var(--muted);margin-bottom:9px">تتوفر الرسوم الأصلية وست صور واقعية محلية بحركة كاميرا وتأثيرات هادئة، دون خدمة خارجية أثناء الاستخدام. الخلفية المرفوعة لها الأولوية؛ اختر «الخلفية المدمجة» لاستعادة المشهد المختار.</small>
+      <small id="smartBgHint" aria-live="polite" style="display:block;color:var(--gold);margin-bottom:6px" hidden></small>
+      <small style="display:block;color:var(--muted);margin-bottom:9px">الاختيار الذكي اقتراح بصري محلي من العنوان ونص البصيرة، وليس تفسيرًا للآية. تتوفر الرسوم الأصلية وست صور واقعية محلية بحركة كاميرا وتأثيرات هادئة، دون خدمة خارجية أثناء الاستخدام. الخلفية المرفوعة لها الأولوية؛ اختر «الخلفية المدمجة» لاستعادة المشهد المختار.</small>
       <div class="row-2" style="margin-bottom:9px;">
         <label class="btn btn-outline" style="margin:0; cursor:pointer;">
           🎞️ خلفية فيديو (MP4) أو صورة
@@ -691,7 +693,7 @@
           document.querySelectorAll('.theme-btn').forEach(b => b.classList.toggle('active', b.dataset.theme === currentTheme));
         }
         textAnimSelect.value = saved.vis02TextMode === true && ['reveal','karaoke','lines','static'].includes(saved.textAnim) ? saved.textAnim : 'reveal';
-        if (saved.bgMotion) bgMotionSelect.value = saved.bgMotion;
+        if (saved.bgMotion && Array.from(bgMotionSelect.options).some(o=>o.value===saved.bgMotion)) bgMotionSelect.value = saved.bgMotion;
         cinemaStyleSelect.value = saved.cinemaStyle === 'classic' ? 'classic' : 'cinema';
         if (saved.ayahSize) { ayahSizeSlider.value = saved.ayahSize; ayahSizeVal.textContent = saved.ayahSize; }
         if (saved.insightSize) { insightSizeSlider.value = saved.insightSize; insightSizeVal.textContent = saved.insightSize; }
@@ -801,6 +803,7 @@
       ayahTo.value = item.a2;
       currentTitleHook = item.hook;
       insightText.value = item.ins;
+      if(bgMotionSelect.value==='auto-photo') drawFrame(0,0.25,'both',1,1);
       await fetchAyahAndAudio();
     }
 
@@ -909,6 +912,7 @@
       ayahTo.value = a2;
       currentTitleHook = hook;
       insightText.value = ins;
+      if(bgMotionSelect.value==='auto-photo') drawFrame(0,0.25,'both',1,1);
       fetchAyahAndAudio();
     });
 
@@ -1625,6 +1629,53 @@
       ctx.restore();
     }
 
+    // VIS-04.2: local visual suggestions; no Quran interpretation or external service.
+    function normalizeVisualWords(value) {
+      return String(value || '').normalize('NFKC').replace(/[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]/g,'')
+        .replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي')
+        .replace(/[^\u0621-\u063a\u0641-\u064a]+/g,' ').trim().split(/\s+/).filter(Boolean);
+    }
+    const VISUAL_TOPICS = [
+      {scene:'photo-sunrise',label:'الأمل والفرج',terms:'امل تفاؤل فرج انفراج يسر بشاره بشرى فجر شروق نصر نجاه انشراح'},
+      {scene:'photo-forest',label:'السكينة والطمأنينة',terms:'سكينه طمانينه اطمينان تطمين هدوء راحه سلام امان خشوع سكون'},
+      {scene:'photo-rain',label:'الصبر والابتلاء',terms:'صبر اصبر صابر صابرين ابتلاء بلاء محنه شدائد ضيق هموم حزن حزين مطر'},
+      {scene:'photo-mountains',label:'التوكل والثبات',terms:'توكل توكلوا متوكل تفويض فوض افوض ثبات يقين جبال جبل صمود'},
+      {scene:'photo-sea',label:'عظمة الخلق',terms:'بحر بحار محيط امواج خلق مخلوقات كون عظمه كواكب سماء'},
+      {scene:'photo-clouds',label:'الرحمة والمغفرة',terms:'رحمه رحيم مغفره غفران يغفر اغفر استغفار توبه توبوا عفو غفور'}
+    ].map(topic=>({...topic,terms:new Set(normalizeVisualWords(topic.terms))}));
+    function matchVisualWord(word,terms) {
+      // Common Arabic conjunction/preposition/article prefixes only; exact words, not substrings.
+      const variants=new Set([word]);
+      for(const prefix of ['و','ف','ب','ك','ل','لل','وال','فال','بال','كال','ال','ولل','فلل','وبال','فبال','ول','فل']){
+        if(word.startsWith(prefix)&&word.length-prefix.length>=2) variants.add(word.slice(prefix.length));
+      }
+      return Array.from(variants).some(v=>terms.has(v));
+    }
+    function suggestVisualScene(title,insight) {
+      const titleWords=new Set(normalizeVisualWords(title)), insightWords=new Set(normalizeVisualWords(insight));
+      const scored=VISUAL_TOPICS.map(topic=>({...topic,score:[...insightWords].filter(w=>matchVisualWord(w,topic.terms)).length*3+
+        [...titleWords].filter(w=>matchVisualWord(w,topic.terms)).length})).sort((a,b)=>b.score-a.score);
+      if(!scored[0].score||scored[0].score===scored[1].score) return {scene:'photo-clouds',label:'مشهد محايد (لا توجد دلالة بصرية واضحة)'};
+      return {scene:scored[0].scene,label:scored[0].label};
+    }
+    let smartVisualMemo=null;
+    function resolvedBackground() {
+      const hint=$('smartBgHint');
+      if(bgMotionSelect.value!=='auto-photo'){
+        hint.hidden=true;
+        return bgMotionSelect.value;
+      }
+      if(!smartVisualMemo||smartVisualMemo.title!==currentTitleHook||smartVisualMemo.insight!==insightText.value){
+        smartVisualMemo={title:currentTitleHook,insight:insightText.value,...suggestVisualScene(currentTitleHook,insightText.value)};
+      }
+      const option=Array.from(bgMotionSelect.options).find(o=>o.value===smartVisualMemo.scene);
+      const message=(customBgImg||customBgVideo)?'الخلفية المرفوعة لها الأولوية؛ الاقتراح: '+option.textContent:
+        'اقتراح بصري: '+option.textContent+' — '+smartVisualMemo.label;
+      if(hint.textContent!==message)hint.textContent=message;
+      hint.hidden=false;
+      return smartVisualMemo.scene;
+    }
+
     // VIS-04.1B: local photographic backgrounds only; legacy drawing remains untouched.
     const PHOTO_SCENES = Object.freeze({"photo-clouds":"./assets/nature/clouds.webp","photo-rain":"./assets/nature/rain.webp","photo-sea":"./assets/nature/sea.webp","photo-mountains":"./assets/nature/mountains.webp","photo-forest":"./assets/nature/forest.webp","photo-sunrise":"./assets/nature/sunrise.webp"});
     const photoLoads = new Map();
@@ -1651,7 +1702,7 @@
       });
       photoLoads.set(name,entry);
       entry.promise.then(image=>{
-        if(image && bgMotionSelect.value===name && !customBgImg && !customBgVideo &&
+        if(image && resolvedBackground()===name && !customBgImg && !customBgVideo &&
            !previewAnimId && !livePreviewStopFn && !renderBtn.disabled) drawFrame(0,.25,'both',1,1);
       });
       return entry.promise;
@@ -1795,7 +1846,7 @@
     function drawFrame(t, audioLevel = 0.2, activePhase = 'both', ayahProg = 1.0, insightProg = 1.0) {
       const W = 1080, H = 1920;
       const th = THEMES[currentTheme];
-      const bgMotion = bgMotionSelect.value;
+      const bgMotion = resolvedBackground();
 
       if (customBgVideo && customBgVideo.readyState >= 2) {
         const scale = Math.max(W / customBgVideo.videoWidth, H / customBgVideo.videoHeight);
@@ -2151,8 +2202,9 @@
         const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         await audioCtx.resume();
 
-        if (!customBgVideo && !customBgImg && Object.prototype.hasOwnProperty.call(PHOTO_SCENES,bgMotionSelect.value)) {
-          if (!await ensureNaturePhoto(bgMotionSelect.value)) { await audioCtx.close(); throw new Error('تعذر تحميل الخلفية الواقعية؛ أعد المحاولة أو اختر خلفية أخرى.'); }
+        const selectedBackground = resolvedBackground();
+        if (!customBgVideo && !customBgImg && Object.prototype.hasOwnProperty.call(PHOTO_SCENES,selectedBackground)) {
+          if (!await ensureNaturePhoto(selectedBackground)) { await audioCtx.close(); throw new Error('تعذر تحميل الخلفية الواقعية؛ أعد المحاولة أو اختر خلفية أخرى.'); }
         }
         const ayahAudio = new Audio();
         ayahAudio.crossOrigin = 'anonymous';
