@@ -34,7 +34,7 @@ jobs:
       - name: Browser test and inspect MP4 streams
         run: |
           python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/vis04-http.log 2>&1 &
-          sed -e 's/basiirat-ayah-v4.0-vis05-5-release1/basiirat-ayah-v4.0-export-compat-02-candidate1/g' -e 's/text=v4.0 · VIS-05.5/text=v4.0 · EXPORT-COMPAT-02/g' tests/vis05-5/browser.cjs > /tmp/export-compat-regression.cjs
+          node tests/export-compat-02/diagnostic-regression.cjs
           NODE_PATH=/tmp/vis04-1b-node/node_modules node /tmp/export-compat-regression.cjs
           ffprobe -v error -show_entries stream=codec_type,codec_name,width,height:format=format_name -of json /tmp/vis04-1b-output.mp4 | tee /tmp/vis04-streams.json
           python3 -c "import json; d=json.load(open('/tmp/vis04-streams.json')); assert 'mp4' in d['format']['format_name'].split(','), d['format']; s=d['streams']; assert any(x['codec_type']=='video' and x.get('width')==1080 and x.get('height')==1920 for x in s); assert any(x['codec_type']=='audio' for x in s)"
