@@ -6,8 +6,8 @@ on:
 permissions:
   contents: read
 jobs:
-  verify:
-    runs-on: ubuntu-24.04
+  browser-avc-aac:
+    runs-on: macos-15
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -16,8 +16,7 @@ jobs:
       - name: Ensure FFmpeg on isolated runner
         run: |
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
-            sudo apt-get update -qq
-            sudo apt-get install -y ffmpeg
+            brew install ffmpeg
           fi
       - name: Verify unchanged local assets
         run: |
@@ -46,3 +45,22 @@ jobs:
           ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=size=160x284:rate=30:duration=9' -f lavfi -i 'sine=frequency=400:sample_rate=48000:duration=9' -c:v libx264 -threads 1 -g 90 -bf 0 -c:a aac -movflags +empty_moov+frag_keyframe+default_base_moof /tmp/compat-source.mp4
           node tests/export-compat-02/remux.cjs /tmp/compat-source.mp4 /tmp/compat-flat.mp4
           python3 tests/export-compat-02/inspect.py /tmp/compat-source.mp4 /tmp/compat-flat.mp4 /tmp/vis04-1b-output.mp4 /tmp/vis05-3b-common.mp4
+  remux-fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify local finalizer and fixture data
+        run: |
+          node --check mp4-finalizer.js
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg
+          fi
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=size=160x284:rate=30:duration=9' -f lavfi -i 'sine=frequency=400:sample_rate=48000:duration=9' -c:v libx264 -threads 1 -g 90 -bf 0 -c:a aac -movflags +empty_moov+frag_keyframe+default_base_moof /tmp/compat-source.mp4
+          node tests/export-compat-02/remux.cjs /tmp/compat-source.mp4 /tmp/compat-flat.mp4
+          python3 tests/export-compat-02/inspect.py /tmp/compat-source.mp4 /tmp/compat-flat.mp4
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=size=160x284:rate=10:duration=2' -f lavfi -i 'sine=frequency=400:sample_rate=48000:duration=2' -c:v libvpx-vp9 -threads 1 -c:a libopus -movflags +empty_moov+frag_keyframe+default_base_moof /tmp/compat-unsupported.mp4
+          node -e "const fs=require('fs'),assert=require('assert/strict'),finalize=require('./mp4-finalizer.js');assert.throws(()=>finalize(fs.readFileSync('/tmp/compat-unsupported.mp4'),2),/unsupported track or codec/);console.log('PASS actual unsupported VP9/Opus MP4 rejected')"

@@ -810,8 +810,9 @@
       return seconds>profile.max?'مدة الفيديو تتجاوز حد إعداد التصدير ('+profile.max+' ثانية). اختر نطاقًا أقصر أو غيّر المنصات؛ لن تُقص التلاوة تلقائيًا.':'';
     }
     function platformMimeCandidates(profile){
-      const mp4=['video/mp4;codecs=avc1,mp4a.40.2','video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4'];
-      return profile.strictMp4?mp4:[...mp4,'video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+      const avcAac=['video/mp4;codecs=avc1,mp4a.40.2','video/mp4;codecs=avc1.420028,mp4a.40.2','video/mp4;codecs=avc1.42001f,mp4a.40.2'];
+      // Generic MP4 is not a codec guarantee. Strict exports still validate the actual tracks.
+      return profile.strictMp4?[...avcAac,'video/mp4']:[...avcAac,'video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'];
     }
     function preferredCodec(mime){return /avc1|h264/i.test(mime)&&/mp4a|aac/i.test(mime);}
     function clipLabel(value,max){
@@ -2834,7 +2835,7 @@
             const input=new Uint8Array(await outBlob.arrayBuffer());
             const finalized=finalizeMp4Bytes(input,recordedSeconds);
             outBlob=new Blob(finalized,{type:'video/mp4'});
-          }catch(e){throw new Error('تعذر تجهيز ملف MP4 آمن للنشر؛ لم يُنزّل الفيديو ولم يُسجل نجاحه. '+e.message);}
+          }catch(e){if(e.message==='MP4: unsupported track or codec')throw new Error('لم ينتج المتصفح ترميز H.264/AAC المطلوب. استخدم متصفحًا أو جهازًا يدعمه؛ أو اختر YouTube فقط. لم يُنزّل الفيديو ولم يُسجل نجاحه.');throw new Error('تعذر تجهيز ملف MP4 آمن للنشر؛ لم يُنزّل الفيديو ولم يُسجل نجاحه. '+e.message);}
         }
         if(contentSafetyError()||exportSnapshot()!==snapshot)throw new Error('تغير محتوى الحلقة أثناء تجهيز الملف؛ أعد المحاولة.');
         if(!outBlob.size)throw Error('ملف الفيديو فارغ.');
