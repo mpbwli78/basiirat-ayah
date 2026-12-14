@@ -383,6 +383,18 @@
       <textarea id="ayahText">﴿فَسَتَذْكُرُونَ مَا أَقُولُ لَكُمْ ۚ وَأُفَوِّضُ أَمْرِي إِلَى اللَّهِ ۚ إِنَّ اللَّهَ بَصِيرٌ بِالْعِبَادِ﴾</textarea>
 
       <button type="button" class="btn btn-outline" id="confirmAyahTextBtn" style="margin-bottom:8px;">تأكيد مطابقة النص اليدوي للآيات المختارة</button>
+      <!-- TAFSIR-02: isolated, read-only reference; not part of video text -->
+      <details id="tafsirPanel" style="margin:10px 0;padding:10px;border:1px solid var(--border);border-radius:12px;">
+        <summary style="cursor:pointer;color:var(--gold);font-weight:700">مرجع التفسير المعتمد</summary>
+        <p style="margin:8px 0">المختصر في تفسير القرآن الكريم — مركز تفسير للدراسات القرآنية</p>
+        <div id="tafsirReference" style="color:var(--muted);font-size:13px"></div>
+        <button type="button" id="tafsirLoadBtn" class="btn btn-outline" style="margin-top:8px">عرض تفسير الآيات المحددة</button>
+        <div id="tafsirStatus" role="status" aria-live="polite" style="margin:8px 0;font-size:13px"></div>
+        <div id="tafsirVersion" style="color:var(--muted);font-size:12px;overflow-wrap:anywhere"></div>
+        <div id="tafsirResult"></div>
+        <a id="tafsirOfficialLink" href="https://quranenc.com/ar/browse/arabic_mokhtasar" target="_blank" rel="noopener noreferrer" style="color:var(--gold)">المصدر الرسمي — تفسير السورة وفوائد الآيات ومقاصدها</a>
+        <small style="display:block;color:var(--muted);margin-top:6px">مرجع للقراءة فقط؛ لا يغيّر نص القرآن أو البصيرة، ولا يضاف تلقائيًا للفيديو.</small>
+      </details>
       <label>بصيرة الآية</label>
       <textarea id="insightText">حين تعجز حيلتك وتضيق بك السبل، سَلِّم أمرك كله إلى الله؛ فهو يرى تفاصيل ألمك، ويدبّر لك ما لا يخطر ببالك.</textarea>
 
@@ -1274,6 +1286,7 @@
           if (data.current.ayahText) ayahText.value = data.current.ayahText;
           if (data.current.insightText) insightText.value = data.current.insightText;
         }
+        try{tafsirReferencePanel?.sync();}catch(e){}
         loadPrefs();
         if (rawInsightBlob) await refreshProcessedInsightAudio();
         drawFrame(0, 0.25, 'both', 1.0, 1.0);
@@ -1616,6 +1629,7 @@
 
     async function fetchAyahAndAudio() {
       if(exportBusy)return false;
+      try{tafsirReferencePanel?.sync();}catch(e){}
       invalidateReference();
       const ref=selectedReference();
       if(!ref){showStatus(fetchStatus,'⚠️ اختر نطاقًا صحيحًا لا يتجاوز 7 آيات، دون اقتطاع تلقائي.','err');return false;}
@@ -2990,6 +3004,99 @@
     if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update()).catch(() => {});
     }
+
+    // TAFSIR-02: independent reference display; no production state writes.
+    function initTafsirPanel(doc, getRef, request, makeController, startTimer, stopTimer) {
+  const key='arabic_mokhtasar', base='https://quranenc.com', browse=base+'/ar/browse/'+key;
+  const panel=doc.getElementById('tafsirPanel'), btn=doc.getElementById('tafsirLoadBtn'), status=doc.getElementById('tafsirStatus'), result=doc.getElementById('tafsirResult'), link=doc.getElementById('tafsirOfficialLink'), refLabel=doc.getElementById('tafsirReference'), versionLabel=doc.getElementById('tafsirVersion');
+  let currentKey=null, revision=0, controller=null, busy=false;
+  const cache=new Map();
+  function validRef(){
+    const r=getRef();
+    return r&&Number.isInteger(r.s)&&r.s>=1&&r.s<=114&&Number.isInteger(r.a1)&&Number.isInteger(r.a2)&&r.a1>=1&&r.a2>=r.a1&&r.a2-r.a1<=6?r:null;
+  }
+  function sync(){
+    const r=validRef(), next=r?r.key:null;
+    link.href=r?browse+'/'+r.s:browse;
+    refLabel.textContent=r?'السورة رقم '+r.s+' — الآيات '+r.a1+' إلى '+r.a2:'اختر نطاق آيات صحيحًا أولًا.';
+    if(next!==currentKey){
+      currentKey=next; ++revision;
+      if(controller)controller.abort();
+      controller=null;busy=false;
+      result.replaceChildren();versionLabel.textContent='';
+      status.textContent=r?'اضغط عرض التفسير لجلب المرجع الرسمي.':'';
+    }
+    btn.disabled=!r||busy;
+    return r;
+  }
+  function validate(payload, meta, ref) {
+    const info=Array.isArray(meta?.translations)?meta.translations.find(x=>x?.key===key):null;
+    if(!info||typeof info.version!=='string'||!/^\d+(?:\.\d+)+$/.test(info.version))throw Error('source version missing');
+    if(!Array.isArray(payload?.result))throw Error('invalid response');
+    const map=new Map();
+    for(const row of payload.result){
+      if(!row||Number(row.sura)!==ref.s||!Number.isInteger(Number(row.aya)))throw Error('reference mismatch');
+      const a=Number(row.aya);
+      if(a<ref.a1||a>ref.a2)continue;
+      if(map.has(a)||typeof row.translation!=='string'||!row.translation.trim()||(row.footnotes!=null&&typeof row.footnotes!=='string'))throw Error('invalid verse');
+      map.set(a,{a,translation:row.translation,footnotes:row.footnotes||''});
+    }
+    const rows=[];
+    for(let a=ref.a1;a<=ref.a2;a++){if(!map.has(a))throw Error('missing verse');rows.push(map.get(a));}
+    return {version:info.version,description:typeof info.description==='string'?info.description:'',rows};
+  }
+  function render(data){
+    result.replaceChildren();
+    versionLabel.textContent='الإصدار الرقمي: '+data.version+' — المصدر: QuranEnc.com'+(data.description?' — '+data.description:'');
+    for(const row of data.rows){
+      const article=doc.createElement('article');article.style.cssText='border-top:1px solid var(--border);padding:8px 0;white-space:pre-wrap;overflow-wrap:anywhere';
+      const heading=doc.createElement('strong');heading.textContent='الآية '+row.a;
+      const body=doc.createElement('div');body.textContent=row.translation;article.append(heading,body);
+      if(row.footnotes){
+        const note=doc.createElement('div');note.style.color='var(--muted)';
+        const title=doc.createElement('strong');title.textContent='هوامش المصدر';
+        const content=doc.createElement('div');content.textContent=row.footnotes;note.append(title,content);article.append(note);
+      }
+      result.append(article);
+    }
+    status.textContent='تم عرض نص التفسير الأصلي. راجع فوائد الآيات ومقاصد السورة في المصدر الرسمي.';
+  }
+  async function load(){
+    const ref=sync();if(!ref||busy)return;
+    const rev=++revision, cached=cache.get(ref.key);
+    if(cached){render(cached);return;}
+    busy=true;btn.disabled=true;status.textContent='جاري جلب التفسير وبيانات الإصدار...';
+    result.replaceChildren();versionLabel.textContent='';
+    const ctl=makeController();controller=ctl;
+    const timer=startTimer(()=>ctl.abort(),15000);
+    const live=()=>rev===revision&&validRef()?.key===ref.key;
+    try{
+      const options={signal:ctl.signal,credentials:'omit',cache:'no-store'};
+      const [s,m]=await Promise.all([request(base+'/api/v1/translation/sura/'+key+'/'+ref.s,options),request(base+'/api/v1/translations/list/ar?localization=ar',options)]);
+      if(!s.ok||!m.ok)throw Error('source unavailable');
+      const [data,meta]=await Promise.all([s.json(),m.json()]);
+      const verified=validate(data,meta,ref);
+      if(!live())return;
+      if(cache.size>=24)cache.delete(cache.keys().next().value);
+      cache.set(ref.key,verified);render(verified);
+    }catch(e){
+      if(live()){result.replaceChildren();versionLabel.textContent='';status.textContent='تعذر التحقق من التفسير أو الإصدار. افتح المصدر الرسمي أدناه؛ لم يتم عرض نص غير موثق.';}
+    }finally{
+      stopTimer(timer);
+      if(rev===revision){controller=null;busy=false;sync();}
+    }
+  }
+  for(const id of ['surahSelect','ayahFrom','ayahTo']){
+    const el=doc.getElementById(id);
+    el.addEventListener('input',sync);el.addEventListener('change',sync);
+  }
+  panel.addEventListener('toggle',sync);
+  btn.addEventListener('click',load);
+  sync();
+  return {sync,load};
+}
+    let tafsirReferencePanel=null;
+    try{tafsirReferencePanel=initTafsirPanel(document,selectedReference,(url,options)=>fetch(url,options),()=>new AbortController(),(fn,ms)=>setTimeout(fn,ms),id=>clearTimeout(id));}catch(e){console.warn("Tafsir reference unavailable",e);}
   </script>
 </body>
 </html>
