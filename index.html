@@ -3072,15 +3072,43 @@
     const live=()=>rev===revision&&validRef()?.key===ref.key;
     try{
       const options={signal:ctl.signal,credentials:'omit',cache:'no-store'};
-      const [s,m]=await Promise.all([request(base+'/api/v1/translation/sura/'+key+'/'+ref.s,options),request(base+'/api/v1/translations/list/ar?localization=ar',options)]);
-      if(!s.ok||!m.ok)throw Error('source unavailable');
-      const [data,meta]=await Promise.all([s.json(),m.json()]);
+      async function readSource(url, kind){
+        let response;
+        try{response=await request(url,options);}
+        catch(e){throw Error(kind+'-network');}
+        if(!response.ok)throw Error(kind+'-http-'+response.status);
+        try{return await response.json();}
+        catch(e){throw Error(kind+'-json');}
+      }
+      const [data,meta]=await Promise.all([
+        readSource(base+'/api/v1/translation/sura/'+key+'/'+ref.s,'verses'),
+        readSource(base+'/api/v1/translations/list/ar?localization=ar','version')
+      ]);
       const verified=validate(data,meta,ref);
       if(!live())return;
       if(cache.size>=24)cache.delete(cache.keys().next().value);
       cache.set(ref.key,verified);render(verified);
     }catch(e){
-      if(live()){result.replaceChildren();versionLabel.textContent='';status.textContent='تعذر التحقق من التفسير أو الإصدار. افتح المصدر الرسمي أدناه؛ لم يتم عرض نص غير موثق.';}
+      if(live()){
+        const reasons={
+          'verses-network':'تعذر الاتصال بخدمة نص التفسير.',
+          'version-network':'تعذر الاتصال بخدمة بيانات الإصدار.',
+          'verses-json':'استجابة نص التفسير ليست JSON صالحًا.',
+          'version-json':'استجابة بيانات الإصدار ليست JSON صالحًا.',
+          'source version missing':'بيانات الإصدار لا تطابق البنية أو صيغة الإصدار المطلوبة.',
+          'invalid response':'بنية استجابة نص التفسير غير مطابقة.',
+          'reference mismatch':'مرجع السورة أو رقم الآية غير مطابق.',
+          'invalid verse':'بيانات إحدى الآيات ناقصة أو غير مطابقة.',
+          'missing verse':'نص تفسير إحدى الآيات المحددة مفقود.'
+        };
+        const code=e?.message||'';
+        const http=/^(verses|version)-http-(\d{1,3})$/.exec(code);
+        const reason=ctl.signal.aborted?'انتهت مهلة الاتصال بالمصدر (15 ثانية).':
+          http?('خدمة '+(http[1]==='verses'?'نص التفسير':'بيانات الإصدار')+' أعادت HTTP '+http[2]+'.'):
+          (Object.prototype.hasOwnProperty.call(reasons,code)?reasons[code]:'تعذر التحقق من التفسير أو الإصدار لسبب غير محدد.');
+        result.replaceChildren();versionLabel.textContent='';
+        status.textContent=reason+' افتح المصدر الرسمي أدناه؛ لم يتم عرض نص غير موثق.';
+      }
     }finally{
       stopTimer(timer);
       if(rev===revision){controller=null;busy=false;sync();}
