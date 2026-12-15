@@ -623,6 +623,7 @@
       </div>
       <div class="progress-bar" id="progressBar"><div class="progress-fill" id="progressFill"></div></div>
       <div id="renderStatus" class="status"></div>
+      <small id="productionWakeStatus" role="status" aria-live="polite" style="display:block;color:var(--muted);line-height:1.6"></small>
       <div id="recitationMergeLink" style="display:none;margin-top:10px"><a class="btn btn-outline" href="./long-video-test.html" style="text-decoration:none">تجربة دمج ثلاثة مقاطع تلاوة MP4</a><small style="color:var(--muted)">صفحة تجريبية مستقلة؛ لا تنشر الملف الناتج قبل مراجعة التشغيل.</small></div>
 
       <div style="margin-top:14px;">
@@ -1276,8 +1277,9 @@
       if(recitationOnly()||batchBusy||exportBusy||xImageBusy||fetchBusy||JSON.stringify(items)!==JSON.stringify(getBatchItems()))return;
       if(indices.some(i=>items[i].state==='interrupted')&&!confirm('قد يكون تنزيل حلقة متوقفة قد بدأ قبل إغلاق التطبيق. تحقق من ملفاتك أولاً. هل تريد إعادة المحاولة؟'))return;
       batchBusy=true;const unlockBatch=lockContentControls();
-      let completed=0,failed=0,skipped=0,storageFailed=false;
+      let completed=0,failed=0,skipped=0,storageFailed=false,stopWakeLock=null;
       try{
+        stopWakeLock=startProductionWakeLock();
         for(const i of indices){
           const item=items[i];
           let archived;
@@ -1308,6 +1310,7 @@
           showStatus(renderStatus,(failed?'⚠️ توقف التوليد — ':'✅ انتهت الحلقات المحددة — ')+'تم طلب تنزيل '+completed+'؛ سبق إنجاز '+skipped+'؛ فشل '+failed+'؛ لم تبدأ '+remaining+'.',failed?'err':'ok');
         }
       }finally{
+        stopWakeLock?.();
         batchBusy=false;unlockBatch();renderBatchQueue(items);renderArchive();
       }
     }
@@ -2826,6 +2829,42 @@
       });
     }
 
+    // Keep the screen awake only during an active production operation.
+    function startProductionWakeLock(nav=navigator,doc=document,notify=msg=>{$('productionWakeStatus').textContent=msg;}){
+      let stopped=false,pending=false,lock=null;
+      const safeRelease=async sentinel=>{try{if(sentinel&&!sentinel.released)await sentinel.release();}catch{}};
+      const acquire=async()=>{
+        if(stopped||pending||lock||doc.hidden)return;
+        if(typeof nav.wakeLock?.request!=='function'){
+          notify('⚠️ المتصفح لا يدعم إبقاء الشاشة نشطة تلقائيًا؛ أبقِ الشاشة مضاءة أثناء الإنتاج.');
+          return;
+        }
+        pending=true;
+        notify('جاري طلب إبقاء الشاشة نشطة...');
+        try{
+          const sentinel=await nav.wakeLock.request('screen');
+          if(stopped||doc.hidden){await safeRelease(sentinel);return;}
+          if(sentinel.released){notify('⚠️ لم يتوفر قفل الشاشة؛ أبقِ الشاشة مضاءة.');return;}
+          lock=sentinel;
+          sentinel.addEventListener('release',()=>{
+            if(lock===sentinel){lock=null;if(!stopped)notify('⚠️ أوقف النظام إبقاء الشاشة نشطة؛ أبقِ الشاشة مضاءة.');}
+          },{once:true});
+          notify('✅ إبقاء الشاشة نشطة أثناء الإنتاج — لا تغادر الصفحة.');
+        }catch{if(!stopped)notify('⚠️ تعذر إبقاء الشاشة نشطة تلقائيًا؛ أبقِ الشاشة مضاءة أثناء الإنتاج.');}
+        finally{pending=false;}
+      };
+      const onVisibility=()=>{if(!doc.hidden)void acquire();};
+      doc.addEventListener('visibilitychange',onVisibility);
+      void acquire();
+      return ()=>{
+        if(stopped)return;
+        stopped=true;
+        doc.removeEventListener('visibilitychange',onVisibility);
+        const held=lock;lock=null;void safeRelease(held);
+        notify('');
+      };
+    }
+
     async function renderAndDownload() {
       if(exportBusy||xImageBusy)return false;
       const recOnly=recitationOnly();
@@ -2850,7 +2889,7 @@
       showStatus(renderStatus, '⏳ جاري تجهيز الصوت والصورة... (لا تغلق الصفحة أثناء التسجيل)', '');
 
       let audioCtx,ayahAudio,insightAudio,combinedStream,recorder,animId,playbackError=null;
-      let recordingStarted=null,recordingStopped=null;
+      let recordingStarted=null,recordingStopped=null,stopWakeLock=null;
       function stopRecording(){
         if(recorder&&recorder.state!=='inactive'){
           if(recordingStopped===null)recordingStopped=performance.now();
@@ -2870,6 +2909,7 @@
         window.removeEventListener('pagehide',interruptRecording);
       }
       try {
+        if(!batchBusy)stopWakeLock=startProductionWakeLock();
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         await audioCtx.resume();
 
@@ -3091,6 +3131,7 @@
         if(recorder&&recorder.state!=='inactive')try{stopRecording();}catch(e){}
         ayahAudio?.pause();insightAudio?.pause();combinedStream?.getTracks().forEach(track=>track.stop());
         if(audioCtx&&audioCtx.state!=='closed')await audioCtx.close().catch(()=>{});
+        stopWakeLock?.();
         exportBusy=false;unlock();renderBtn.disabled=false;
         if(!batchBusy){renderBatchQueue(getBatchItems());renderArchive();}
       }
