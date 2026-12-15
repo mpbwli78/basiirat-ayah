@@ -350,7 +350,7 @@
 
       <label for="productionMode">نوع المحتوى</label>
       <select id="productionMode"><option value="insight" selected>تلاوة مع البصيرة</option><option value="recitation">تلاوة القرآن فقط</option></select>
-      <small id="recitationModeHint" style="display:none;color:var(--muted);margin:6px 0">تلاوة فقط: النص القرآني واسم القارئ وهوية القناة، دون بصيرة أو تفسير. الإنتاج الفردي فقط، بصيغة MP4. راجع النص والتلاوة قبل التصدير.</small>
+      <small id="recitationModeHint" style="display:none;color:var(--muted);margin:6px 0">تلاوة فقط: النص القرآني واسم القارئ وهوية القناة، دون بصيرة أو تفسير. الإنتاج الفردي فقط، حتى 14 آية وبصيغة MP4. حد 5 دقائق عند اختيار يوتيوب وحده، وإلا 3 دقائق. راجع النص والتلاوة قبل التصدير.</small>
       <label>القارئ (قراء مختارون لتقليل مطالبات Content ID)</label>
       <select id="reciterSelect">
         <option value="Ghamadi_40kbps">سعد الغامدي (هادئ — قليل المطالبات)</option>
@@ -614,7 +614,7 @@
       <div style="margin-top:12px;">
         <label>منصات الفيديو (ملف واحد للمنصات المحددة)</label>
         <div class="row-2" style="margin-bottom:8px;">
-          <label><input type="checkbox" name="exportPlatform" value="youtube" checked style="width:auto;"> YouTube Shorts</label>
+          <label><input type="checkbox" name="exportPlatform" value="youtube" checked style="width:auto;"> <span id="youtubePlatformLabel">YouTube Shorts</span></label>
           <label><input type="checkbox" name="exportPlatform" value="facebook" style="width:auto;"> Facebook Reels</label>
           <label><input type="checkbox" name="exportPlatform" value="tiktok" style="width:auto;"> TikTok</label>
         </div>
@@ -674,6 +674,9 @@
     let currentTheme = 'night';
     let productionMode='insight';
     function recitationOnly(){return productionMode==='recitation';}
+    const RECITATION_MAX_AYAT=14,RECITATION_YOUTUBE_MAX_SECONDS=300;
+    function rangeLimit(only=recitationOnly()){return only?RECITATION_MAX_AYAT:7;}
+    function validProductionRange(s,a1,a2,only=false){return Number.isInteger(s)&&!!SURAHS[s-1]&&Number.isInteger(a1)&&Number.isInteger(a2)&&a1>=1&&a2>=a1&&a2<=SURAHS[s-1][1]&&a2-a1+1<=rangeLimit(only);}
     let customBgImg = null;
     let customBgVideo = null;
     let ayahAudioUrl = null;
@@ -858,7 +861,8 @@
     function selectedPlatforms(){return platformChecks.filter(el=>el.checked).map(el=>el.value);}
     function exportProfile(platforms=selectedPlatforms()){
       const valid=platforms.filter(p=>p!=='x'&&Object.hasOwn(PLATFORM_RULES,p));
-      return {platforms:valid,width:1080,height:1920,max:valid.length?Math.min(...valid.map(p=>PLATFORM_RULES[p].max)):0,strictMp4:recitationOnly()||valid.some(p=>p!=='youtube')};
+      const longYoutube=recitationOnly()&&valid.length===1&&valid[0]==='youtube';
+      return {platforms:valid,width:1080,height:1920,max:longYoutube?RECITATION_YOUTUBE_MAX_SECONDS:valid.length?Math.min(...valid.map(p=>PLATFORM_RULES[p].max)):0,strictMp4:recitationOnly()||valid.some(p=>p!=='youtube')};
     }
     function platformDurationError(profile,seconds){
       if(!profile.platforms.length)return 'اختر منصة واحدة على الأقل.';
@@ -903,9 +907,11 @@
     }
     function updateSEO(){
       const profile=exportProfile(),p=metadataPlatform.value;
+      $('youtubePlatformLabel').textContent=recitationOnly()?'YouTube (حتى 5 دقائق عند اختياره وحده)':'YouTube Shorts';
+      metadataPlatform.querySelector('option[value="youtube"]').textContent=recitationOnly()?'YouTube':'YouTube Shorts';
       platformProfileHint.textContent=profile.platforms.length?'ملف واحد · '+profile.width+'×'+profile.height+' · 30 إطار/ثانية · حد إعداد التصدير '+profile.max+' ثانية · MP4، H.264/AAC عند دعم الجهاز. الحد 180 ثانية لـ Facebook/TikTok اختيار محافظ داخل التطبيق؛ تحقق من حدود حسابك.':'اختر منصة فيديو واحدة على الأقل، أو استخدم خيار صورة X المستقل.';
       const data=buildPlatformMetadata(p);
-      seoPreview.textContent='📌 '+PLATFORM_RULES[p].label+'\nالعنوان:\n'+data.title+'\n\nالوصف / نص المنشور:\n'+data.desc;
+      seoPreview.textContent='📌 '+(recitationOnly()&&p==='youtube'?'YouTube':PLATFORM_RULES[p].label)+'\nالعنوان:\n'+data.title+'\n\nالوصف / نص المنشور:\n'+data.desc;
       return data;
     }
     platformChecks.forEach(el=>el.addEventListener('change',()=>{if(el.checked&&!selectedPlatforms().includes(metadataPlatform.value))metadataPlatform.value=el.value;savePrefs();updateSEO();}));
@@ -1016,7 +1022,7 @@
     function normalizeArchiveRecord(item){
       if(!item||typeof item!=='object')throw Error('سجل الأرشيف غير صالح.');
       const s=Number(item.s),a1=Number(item.a1),a2=Number(item.a2),ins=String(item.ins??'').trim();
-      if(!Number.isInteger(s)||!SURAHS[s-1]||!Number.isInteger(a1)||!Number.isInteger(a2)||a1<1||a2<a1||a2>SURAHS[s-1][1]||a2-a1>6)throw Error('مرجع غير صالح في الأرشيف.');
+      if(!validProductionRange(s,a1,a2,item.mode==='recitation'))throw Error('مرجع غير صالح في الأرشيف.');
       const row={s,a1,a2,hook:String(item.hook??''),ins,ayahText:String(item.ayahText??''),outputs:{},publication:normalizePublication(item.publication)};
       if(item.mode==='recitation'){
         if(ins||!Array.from(reciterSelect.options).some(o=>o.value===item.reciter)||item.outputs?.xImage)throw Error('سجل تلاوة غير صالح.');
@@ -1204,7 +1210,7 @@
 
     async function applyBatchItem(item) {
       const s=Number(item.s),a1=Number(item.a1),a2=Number(item.a2);
-      if(!Number.isInteger(s)||!SURAHS[s-1]||!Number.isInteger(a1)||!Number.isInteger(a2)||a1<1||a2<a1||a2>SURAHS[s-1][1]||a2-a1>6){showStatus(fetchStatus,'⚠️ مرجع الحلقة غير صالح؛ لم يتم تحميلها.','err');return false;}
+      if(!validProductionRange(s,a1,a2,item.mode==='recitation')){showStatus(fetchStatus,'⚠️ مرجع الحلقة غير صالح؛ لم يتم تحميلها.','err');return false;}
       if(item.mode==='recitation'){
         if(!Array.from(reciterSelect.options).some(o=>o.value===item.reciter)||!setProductionMode('recitation'))return false;
         reciterSelect.value=item.reciter;
@@ -1651,7 +1657,7 @@
     // VIS-05.1: bind verified text, recitation and narration to the current episode.
     function selectedReference(){
       const s=Number(surahSelect.value),a1=Number(ayahFrom.value),a2=ayahTo.value.trim()===''?a1:Number(ayahTo.value);
-      if(!Number.isInteger(s)||!SURAHS[s-1]||!Number.isInteger(a1)||!Number.isInteger(a2)||a1<1||a2<a1||a2>SURAHS[s-1][1]||a2-a1>6)return null;
+      if(!validProductionRange(s,a1,a2,recitationOnly()))return null;
       return {s,a1,a2,key:s+':'+a1+':'+a2,reciter:reciterSelect.value};
     }
     function episodeKey(){return JSON.stringify([selectedReference()?.key||null,insightText.value.trim()]);}
@@ -1671,7 +1677,7 @@
     function validText(ref){return !!ref&&verifiedText?.key===ref.key&&verifiedText.text===ayahText.value.trim()&&!!verifiedText.text;}
     function contentSafetyError(){
       const ref=selectedReference();
-      if(!ref)return 'تحقق من نطاق الآيات (من 1 إلى 7 آيات صحيحة).';
+      if(!ref)return 'تحقق من نطاق الآيات (من 1 إلى '+rangeLimit()+' آية صحيحة).';
       if(fetchBusy)return 'انتظر اكتمال جلب الآيات والتلاوة.';
       if(!validText(ref))return 'اجلب النص القرآني كاملاً أو أكد مطابقته يدويًا للآيات المختارة.';
       if(!verifiedRecitation||verifiedRecitation.key!==ref.key||verifiedRecitation.reciter!==ref.reciter||!ayahAudioUrl||audioPlayer.src!==ayahAudioUrl)return 'التلاوة غير مرتبطة بالآيات والقارئ الحاليين؛ اجلبها أو ارفع ملفًا مطابقًا.';
@@ -1688,6 +1694,7 @@
       stopContentPreview();if(previewAnimId){cancelAnimationFrame(previewAnimId);previewAnimId=null;testAnimBtn.textContent='▶ معاينة سريعة';}
       productionMode=mode;$('productionMode').value=mode;
       const only=recitationOnly();
+      if(!selectedReference()){invalidateReference();showStatus(fetchStatus,'⚠️ اختر نطاقًا صالحًا للوضع الحالي ثم اجلب الآيات والتلاوة.','err');}
       $('insightModePanel').style.display=only?'none':'';
       $('recitationModeHint').style.display=only?'block':'none';
       $('recitationMergeLink').style.display=only?'block':'none';
@@ -1745,12 +1752,12 @@
       try{tafsirReferencePanel?.sync();}catch(e){}
       invalidateReference();
       const ref=selectedReference();
-      if(!ref){showStatus(fetchStatus,'⚠️ اختر نطاقًا صحيحًا لا يتجاوز 7 آيات، دون اقتطاع تلقائي.','err');return false;}
+      if(!ref){showStatus(fetchStatus,'⚠️ اختر نطاقًا صحيحًا لا يتجاوز '+rangeLimit()+' آية، دون اقتطاع تلقائي.','err');return false;}
       const {s:sNum,a1,a2,reciter}=ref;
       const rev=fetchRevision, controller=new AbortController();
       fetchController=controller;fetchBusy=true;fetchBtn.disabled=true;
       const current=()=>rev===fetchRevision&&selectedReference()?.key===ref.key&&reciterSelect.value===reciter;
-      const timer=setTimeout(()=>controller.abort(),45000);
+      const timer=setTimeout(()=>controller.abort(),recitationOnly()&&a2-a1+1>7?90000:45000);
       const firstUrl='https://everyayah.com/data/'+reciter+'/'+pad3(sNum)+pad3(a1)+'.mp3';
       directMp3Link.href=firstUrl;audioFallbackBox.style.display='grid';
       showStatus(fetchStatus,'⏳ جاري جلب نصوص الآيات والتلاوة الصوتية...','');
@@ -2807,6 +2814,11 @@
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         await audioCtx.resume();
 
+        if(recOnly&&archiveItem.a2-archiveItem.a1+1>7){
+          await document.fonts.ready;
+          const layout=fitVideoTextLayout(ctx,ayahText.value.trim(),'',Number(ayahSizeSlider.value)||54,Number(insightSizeSlider.value)||40,waveToggle.checked,true);
+          if(layout.a.size<36||layout.totalCardH>1372||layout.a.widest>layout.innerMaxW)throw Error('النص طويل على مساحة العرض الحالية؛ اختر نطاقًا أقصر أو استخدم الدمج. لم تُقص أي آية.');
+        }
         const selectedBackground = resolvedBackground();
         if (!customBgVideo && !customBgImg && Object.prototype.hasOwnProperty.call(PHOTO_SCENES,selectedBackground)) {
           if (!await ensureNaturePhoto(selectedBackground)) { await audioCtx.close(); throw new Error('تعذر تحميل الخلفية الواقعية؛ أعد المحاولة أو اختر خلفية أخرى.'); }
@@ -3006,7 +3018,7 @@
         archiveDownload(outBlob,filename,'video',profile.platforms,archiveItem);
 
         progressFill.style.width = '100%';
-        showStatus(renderStatus, '✅ تم إنشاء ملف واحد وطلب تنزيله للمنصات: '+profile.platforms.map(p=>PLATFORM_RULES[p].label).join('، ')+' — '+profile.width+'×'+profile.height+' '+ext.toUpperCase()+'. '+(preferredCodec(recorder.mimeType||'')?'الترميز H.264/AAC.':'تنبيه: الترميز المفضل H.264/AAC غير مؤكد؛ تحقق من قبول الملف في المنصة قبل النشر.')+' اختر بيانات كل منصة بالأسفل.','ok');
+        showStatus(renderStatus, '✅ تم إنشاء ملف واحد وطلب تنزيله للمنصات: '+profile.platforms.map(p=>recOnly&&p==='youtube'?'YouTube':PLATFORM_RULES[p].label).join('، ')+' — '+profile.width+'×'+profile.height+' '+ext.toUpperCase()+'. '+(preferredCodec(recorder.mimeType||'')?'الترميز H.264/AAC.':'تنبيه: الترميز المفضل H.264/AAC غير مؤكد؛ تحقق من قبول الملف في المنصة قبل النشر.')+' اختر بيانات كل منصة بالأسفل.','ok');
         return true;
       } catch (err) {
         showStatus(renderStatus, '⚠️ ' + err.message, 'err');return false;
