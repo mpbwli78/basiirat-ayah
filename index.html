@@ -3052,7 +3052,7 @@
   async function readLocalDataset(ctl){
     if(localDataset)return localDataset;
     let response, bytes;
-    try{response=await request('./mukhtasar-ar.json',{signal:ctl.signal,credentials:'omit',cache:'no-store'});}
+    try{response=await request('./mukhtasar-ar.json',{signal:ctl.signal,credentials:'same-origin',cache:'no-store'});}
     catch(e){throw Error('dataset-network');}
     if(!response.ok)throw Error('dataset-http-'+response.status);
     try{bytes=await response.arrayBuffer();}
