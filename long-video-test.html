@@ -1,0 +1,105 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>بصيرة آية — اختبار الفيديو الطويل</title><style>body{font-family:system-ui,sans-serif;background:#101827;color:#eee;margin:0}main{max-width:580px;margin:auto;padding:22px}h1{font-size:24px;color:#e5c479}label{display:block;margin:14px 0}input[type=file]{width:100%;margin-top:6px;box-sizing:border-box;border:1px solid #67738a;padding:12px;border-radius:8px}button,a.download{display:block;width:100%;box-sizing:border-box;background:#d7b66a;color:#171b23;border:0;padding:15px;border-radius:10px;font-size:16px;text-align:center;font-weight:bold;text-decoration:none;margin:18px 0}button:disabled{opacity:.45}a[hidden],video[hidden]{display:none}p{line-height:1.7}#status{overflow-wrap:anywhere;color:#f2dca4;white-space:pre-wrap}video{max-width:100%;max-height:60vh;background:#000}small{color:#bac4d4;line-height:1.6}a{color:#e5c479}</style></head><body><main><h1>بصيرة آية — تجربة دمج 3 مقاطع</h1><p>نموذج معزول للاختبار فقط. اختر ثلاثة مقاطع تجريبية متتابعة سبق تصديرها من بصيرة آية. لا يُعاد ترميزها ولا يُعدل المصدر. لا تُستخدم للإنتاج الرسمي بعد.</p><label>المقطع الأول<input id="f0" type="file" accept=".mp4,video/mp4"></label><label>المقطع الثاني<input id="f1" type="file" accept=".mp4,video/mp4"></label><label>المقطع الثالث<input id="f2" type="file" accept=".mp4,video/mp4"></label><label><input id="confirm" type="checkbox"> راجعت ترتيب المقاطع وهي ملفات اختبار متتابعة.</label><button id="merge" disabled>دمج وفحص الفيديو الطويل</button><p id="status" role="status" aria-live="polite"></p><video id="preview" controls playsinline hidden></video><a class="download" id="download" download="basiirat-long-test.mp4" hidden>تنزيل ملف الاختبار</a><small>حد الاختبار 250 MiB وثلاثة ملفات فقط. الناتج عمودي. المعالجة محلية في المتصفح، ويُحمّل النموذج مكتبة <a href="https://www.npmjs.com/package/mediabunny/v/1.66.7" target="_blank" rel="noopener">Mediabunny 1.66.7</a> من CDN عند بدء الاختبار (MPL-2.0). لا تستخدم ملفات خاصة. لا يوجد نشر تلقائي أو اتصال بالأرشيف.</small></main><script>
+const $=id=>document.getElementById(id);
+const state={files:[null,null,null],busy:false,url:null};
+const MAX_BYTES=250*1024*1024, MAX_GAP=.075;
+const same=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
+const bytes=x=>x?new Uint8Array(x.buffer??x,x.byteOffset??0,x.byteLength):new Uint8Array(0);
+const fail=m=>{throw Error(m)};
+const assert=(ok,m)=>{if(!ok)fail(m)};
+function show(t){$('status').textContent=t}
+function resetDownload(){if(state.url)URL.revokeObjectURL(state.url);state.url=null;$('download').hidden=true;$('download').removeAttribute('href');$('preview').removeAttribute('src');$('preview').load();$('preview').hidden=true}
+function ready(){ $('merge').disabled=state.busy||state.files.some(f=>!f)||!$('confirm').checked; }
+for(let i=0;i<3;i++) $('f'+i).addEventListener('change',e=>{state.files[i]=e.target.files[0]||null;resetDownload();$('confirm').checked=false;ready();show('')});
+$('confirm').addEventListener('change',ready);
+async function inspect(M,file){
+ const input=new M.Input({source:new M.BlobSource(file),formats:[M.MP4]});
+ try{
+ const tracks=await input.getTracks();const v=tracks.find(t=>t.type==='video'),a=tracks.find(t=>t.type==='audio');
+ assert(tracks.length===2&&v&&a,'يلزم مسار فيديو واحد ومسار صوت واحد');
+ const vc=await v.getDecoderConfig(),ac=await a.getDecoderConfig();
+ assert(vc?.codec.startsWith('avc1.')&&ac?.codec==='mp4a.40.2','يلزم MP4 بترميز H.264 وAAC-LC');
+ assert(vc.codedWidth===1080&&vc.codedHeight===1920,'يلزم إخراج بصيرة آية العمودي 1080×1920');
+ assert(bytes(vc.description).length&&bytes(ac.description).length,'بيانات الترميز ناقصة');
+ const starts=await Promise.all([v.getFirstTimestamp(),a.getFirstTimestamp()]);
+ const ends=await Promise.all([v.computeDuration(),a.computeDuration()]);
+ const duration=Math.max(...ends);
+ assert(starts.every(t=>Number.isFinite(t)&&t>=0&&t<=MAX_GAP)&&Math.abs(starts[0]-starts[1])<=MAX_GAP,'بداية المسارين غير متوافقة');
+ assert(ends.every(t=>Number.isFinite(t)&&t>0)&&Math.abs(ends[0]-ends[1])<=MAX_GAP,'فرق مدة المسارين كبير');
+ const first=await new M.EncodedPacketSink(v).getFirstPacket({verifyKeyPackets:true});
+ assert(first?.type==='key','الفيديو لا يبدأ بإطار مستقل');
+ const fingerprint=JSON.stringify([vc.codec,vc.codedWidth,vc.codedHeight,vc.colorSpace??null,Array.from(bytes(vc.description)),ac.codec,ac.numberOfChannels,ac.sampleRate,Array.from(bytes(ac.description))]);
+ return {input,v,a,vc,ac,starts,ends,duration,fingerprint};
+ }catch(e){input.dispose();throw e}
+}
+async function copyTrack(M,track,source,offset,config){
+ let count=0;
+ for await(const p of new M.EncodedPacketSink(track).packets()){
+ assert(Number.isFinite(p.timestamp)&&p.timestamp>=0&&Number.isFinite(p.duration)&&p.duration>0&&p.data.length>0,'توقيت أو حزمة غير صالحة');
+ await source.add(p.clone({timestamp:p.timestamp+offset}),count===0?{decoderConfig:config}:undefined);
+ count++;
+ }
+ assert(count>0,'مسار فارغ');
+ return count;
+}
+async function verifyTrack(M,rows,track,kind){
+ const iterator=new M.EncodedPacketSink(track).packets()[Symbol.asyncIterator]();
+ try{
+ for(const row of rows){
+ for await(const p of new M.EncodedPacketSink(row[kind]).packets()){
+ const next=await iterator.next();
+ assert(!next.done,'حزم مفقودة في الناتج');
+ const q=next.value;
+ assert(same(p.data,q.data),'تغيرت بيانات الحزمة الأصلية');
+ assert(Math.abs(q.timestamp-(p.timestamp+row.offset))<=.01,'تغير توقيت الحزمة');
+ assert(Math.abs(q.duration-p.duration)<=MAX_GAP,'تغيرت مدة الحزمة');
+ }
+ }
+ assert((await iterator.next()).done,'حزم إضافية في الناتج');
+ }finally{await iterator.return?.()}
+}
+$('merge').addEventListener('click',async()=>{
+ if(state.busy)return;state.busy=true;ready();resetDownload();let rows=[],output=null,result=null;
+ for(const id of ['f0','f1','f2','confirm'])$(id).disabled=true;
+ try{
+ const files=[...state.files];assert(files.every(Boolean)&&$('confirm').checked,'حدد الملفات وراجع ترتيبها');
+ assert(new Set(files.map(f=>[f.name,f.size,f.lastModified].join(':'))).size===3,'اختر ثلاثة ملفات مختلفة');
+ assert(files.every(f=>/\.mp4$/i.test(f.name)&&f.size>0),'اختر ملفات MP4 صالحة');
+ assert(files.reduce((n,f)=>n+f.size,0)<=MAX_BYTES,'الحد التجريبي الإجمالي 250 MiB');
+ show('تحميل مكتبة الدمج التجريبية...');
+ const M=await import('https://cdn.jsdelivr.net/npm/mediabunny@1.66.7/+esm');
+ let offset=0;
+ for(let i=0;i<files.length;i++){
+ show('فحص الملف '+(i+1)+' من 3...');
+ const row=await inspect(M,files[i]);row.offset=offset;rows.push(row);
+ assert(row.duration<=180.1,'مدة الملف تتجاوز حد الشورت التجريبي');
+ assert(row.fingerprint===rows[0].fingerprint,'إعدادات الترميز غير متطابقة؛ لم يُدمج شيء');
+ offset+=row.duration;
+ }
+ assert(offset>180&&offset<=540.3,'مدة الناتج التجريبية يجب أن تتجاوز 3 دقائق وألا تتجاوز 9 دقائق تقريبًا');
+ const target=new M.BufferTarget();
+ output=new M.Output({format:new M.Mp4OutputFormat({fastStart:false}),target});
+ const v=new M.EncodedVideoPacketSource('avc'),a=new M.EncodedAudioPacketSource('aac');
+ output.addVideoTrack(v);output.addAudioTrack(a);await output.start();
+ for(let i=0;i<rows.length;i++){
+ show('دمج الملف '+(i+1)+' من 3 دون إعادة ترميز...');
+ const row=rows[i];
+ await Promise.all([copyTrack(M,row.v,v,row.offset,row.vc),copyTrack(M,row.a,a,row.offset,row.ac)]);
+ }
+ v.close();a.close();await output.finalize();
+ assert(target.buffer,'لم يُنشأ ملف صالح');
+ const blob=new Blob([target.buffer],{type:'video/mp4'});
+ show('مقارنة الحزم الأصلية بالناتج والتحقق من التوقيت...');
+ result=await inspect(M,blob);
+ assert(result.fingerprint===rows[0].fingerprint,'تغيرت مواصفات الترميز في الناتج');
+ assert(Math.abs(result.duration-offset)<=MAX_GAP,'مدة الناتج لا تطابق المجموع');
+ await verifyTrack(M,rows,result.v,'v');
+ await verifyTrack(M,rows,result.a,'a');
+ state.url=URL.createObjectURL(blob);
+ $('download').href=state.url;$('download').hidden=false;
+ $('preview').src=state.url;$('preview').hidden=false;
+ show('اجتازت الحزم والتوقيت الفحص البرمجي. المدة '+Math.floor(result.duration/60)+':'+String(Math.floor(result.duration%60)).padStart(2,'0')+' — راجع التشغيل كاملًا قبل أي نشر.');
+ }catch(e){if(output&&output.state!=='finalized')try{await output.cancel()}catch{};show('توقف الاختبار دون تنزيل: '+e.message)}
+ finally{result?.input.dispose();for(const row of rows)row.input.dispose();state.busy=false;for(const id of ['f0','f1','f2','confirm'])$(id).disabled=false;ready()}
+});
+ready();
+</script></body></html>
