@@ -40,7 +40,12 @@ function finalizeMp4Bytes(bytes, expectedSeconds) {
   });
   check(tracks.length===2&&new Set(tracks.map(t=>t.handler)).size===2&&new Set(tracks.map(t=>t.id)).size===2,'expected one video and one audio');
   check(Number.isFinite(expectedSeconds)&&expectedSeconds>0,'invalid expected duration');
-  function validateSeconds(movie,ts){const tolerance=Math.max(1.5,expectedSeconds*0.05);check(movie>0&&Math.abs(movie-expectedSeconds)<=tolerance,'movie duration differs from recording');for(const n of ts)check(n>0&&Math.abs(n-expectedSeconds)<=tolerance&&Math.abs(n-movie)<=1.5,'track duration differs from recording');}
+  function validateSeconds(movie,ts){
+    const tolerance=Math.max(1.5,expectedSeconds*0.05);
+    const details=' (recorded='+expectedSeconds.toFixed(3)+'s; movie='+movie.toFixed(3)+'s; '+tracks.map((t,k)=>(t.handler==='vide'?'video':'audio')+'='+ts[k].toFixed(3)+'s').join('; ')+'; tolerance='+tolerance.toFixed(3)+'s; max track/movie gap=1.500s)';
+    check(movie>0&&Math.abs(movie-expectedSeconds)<=tolerance,'movie duration differs from recording'+details);
+    for(const n of ts)check(n>0&&Math.abs(n-expectedSeconds)<=tolerance&&Math.abs(n-movie)<=1.5,'track duration differs from recording'+details);
+  }
   if(!fragments.length){
     check(!mc.some(b=>b.t==='mvex'),'empty fragmented movie');
     for(const t of tracks){const stts=one(t.sc,'stts'),stsz=one(t.sc,'stsz'),count=u(stsz.p+8);let ticks=0,total=0,n=u(stts.p+4);check(stts.p+8+n*8===stts.e&&count>0,'invalid flat sample tables');for(let k=0;k<n;k++){const p=stts.p+8+k*8,c=u(p),d=u(p+4);check(c>0&&d>0,'empty timing');total+=c;ticks+=c*d;}check(total===count&&Math.abs(ticks-dur(t.mdhd))<=t.scale*0.1,'inconsistent flat sample timing');check(t.sc.some(b=>b.t==='stco'||b.t==='co64'),'missing chunk offsets');}
