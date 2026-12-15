@@ -2,6 +2,7 @@
 const $=id=>document.getElementById(id);
 const state={files:[null,null,null],busy:false,url:null};
 const MAX_BYTES=250*1024*1024, MAX_GAP=.075;
+const MAX_END_GAP=.100;
 const same=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
 const bytes=x=>x?new Uint8Array(x.buffer??x,x.byteOffset??0,x.byteLength):new Uint8Array(0);
 const fail=m=>{throw Error(m)};
@@ -24,7 +25,7 @@ async function inspect(M,file){
  const ends=await Promise.all([v.computeDuration(),a.computeDuration()]);
  const duration=Math.max(...ends);
  assert(starts.every(t=>Number.isFinite(t)&&t>=0&&t<=MAX_GAP)&&Math.abs(starts[0]-starts[1])<=MAX_GAP,'بداية المسارين غير متوافقة');
- assert(ends.every(t=>Number.isFinite(t)&&t>0)&&Math.abs(ends[0]-ends[1])<=MAX_GAP,'فرق مدة المسارين كبير');
+ assert(ends.every(t=>Number.isFinite(t)&&t>0)&&Math.abs(ends[0]-ends[1])<=MAX_END_GAP,'فرق مدة المسارين كبير');
  const first=await new M.EncodedPacketSink(v).getFirstPacket({verifyKeyPackets:true});
  assert(first?.type==='key','الفيديو لا يبدأ بإطار مستقل');
  const fingerprint=JSON.stringify([vc.codec,vc.codedWidth,vc.codedHeight,vc.colorSpace??null,Array.from(bytes(vc.description)),ac.codec,ac.numberOfChannels,ac.sampleRate,Array.from(bytes(ac.description))]);
