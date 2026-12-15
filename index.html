@@ -3011,6 +3011,8 @@
   const panel=doc.getElementById('tafsirPanel'), btn=doc.getElementById('tafsirLoadBtn'), status=doc.getElementById('tafsirStatus'), result=doc.getElementById('tafsirResult'), link=doc.getElementById('tafsirOfficialLink'), refLabel=doc.getElementById('tafsirReference'), versionLabel=doc.getElementById('tafsirVersion');
   let currentKey=null, revision=0, controller=null, busy=false;
   const cache=new Map();
+  const datasetHash='7043c8b3f72ef3148905d8ea0f97770e73cc13db4ffbc9e8782e52b800129db1', databaseHash='10e61f615ab5e6a3440e8ecc8ba1dc2273d12cd9048752760fe53a44d191cc27', datasetRevision='79cb1cf';
+  let localDataset=null;
   function validRef(){
     const r=getRef();
     return r&&Number.isInteger(r.s)&&r.s>=1&&r.s<=114&&Number.isInteger(r.a1)&&Number.isInteger(r.a2)&&r.a1>=1&&r.a2>=r.a1&&r.a2-r.a1<=6?r:null;
@@ -3024,30 +3026,54 @@
       if(controller)controller.abort();
       controller=null;busy=false;
       result.replaceChildren();versionLabel.textContent='';
-      status.textContent=r?'اضغط عرض التفسير لجلب المرجع الرسمي.':'';
+      status.textContent=r?'اضغط عرض التفسير لقراءة النسخة الموثقة داخل التطبيق.':'';
     }
     btn.disabled=!r||busy;
     return r;
   }
-  function validate(payload, meta, ref) {
-    const info=Array.isArray(meta?.translations)?meta.translations.find(x=>x?.key===key):null;
-    if(!info||typeof info.version!=='string'||!/^\d+(?:\.\d+)+$/.test(info.version))throw Error('source version missing');
-    if(!Array.isArray(payload?.result))throw Error('invalid response');
-    const map=new Map();
-    for(const row of payload.result){
-      if(!row||Number(row.sura)!==ref.s||!Number.isInteger(Number(row.aya)))throw Error('reference mismatch');
-      const a=Number(row.aya);
-      if(a<ref.a1||a>ref.a2)continue;
-      if(map.has(a)||typeof row.translation!=='string'||!row.translation.trim()||(row.footnotes!=null&&typeof row.footnotes!=='string'))throw Error('invalid verse');
-      map.set(a,{a,translation:row.translation,footnotes:row.footnotes||''});
-    }
-    const rows=[];
-    for(let a=ref.a1;a<=ref.a2;a++){if(!map.has(a))throw Error('missing verse');rows.push(map.get(a));}
-    return {version:info.version,description:typeof info.description==='string'?info.description:'',rows};
+  function validateLocalDataset(payload,ref,expectedDb,revisionId){
+  const info=payload?.source;
+  if(payload?.schema_version!==1||payload.verse_count!==6236||payload.surah_count!==114||
+     info?.database_sha256!==expectedDb||info?.dataset_revision!==revisionId||
+     info?.upstream_checksum_verified!==true||info?.table!=='QuranTafseer'||info?.column!=='Mukhtasarar'||
+     !payload.surahs||typeof payload.surahs!=='object'||Array.isArray(payload.surahs))throw Error('dataset-source');
+  const surah=payload.surahs[String(ref.s)];
+  if(!surah||typeof surah!=='object'||Array.isArray(surah))throw Error('missing verse');
+  const rows=[];
+  for(let a=ref.a1;a<=ref.a2;a++){
+    const k=String(a);
+    if(!Object.prototype.hasOwnProperty.call(surah,k))throw Error('missing verse');
+    const translation=surah[k];
+    if(typeof translation!=='string'||!translation.trim())throw Error('invalid verse');
+    rows.push({a,translation,footnotes:''});
+  }
+  return {revision:info.dataset_revision,rows};
+}
+  async function readLocalDataset(ctl){
+    if(localDataset)return localDataset;
+    let response, bytes;
+    try{response=await request('./mukhtasar-ar.json',{signal:ctl.signal,credentials:'omit',cache:'no-store'});}
+    catch(e){throw Error('dataset-network');}
+    if(!response.ok)throw Error('dataset-http-'+response.status);
+    try{bytes=await response.arrayBuffer();}
+    catch(e){throw Error('dataset-network');}
+    if(!globalThis.crypto?.subtle)throw Error('dataset-crypto');
+    const digest=await globalThis.crypto.subtle.digest('SHA-256',bytes);
+    const actual=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+    if(actual!==datasetHash)throw Error('dataset-integrity');
+    let data;
+    try{data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}
+    catch(e){throw Error('dataset-json');}
+    if(ctl.signal.aborted)throw Error('dataset-network');
+    return data;
   }
   function render(data){
     result.replaceChildren();
-    versionLabel.textContent='الإصدار الرقمي: '+data.version+' — المصدر: QuranEnc.com'+(data.description?' — '+data.description:'');
+    versionLabel.textContent='المصدر: مركز تفسير للدراسات القرآنية — نسخة البيانات الموثقة: '+data.revision+' — رقم الطبعة غير مثبت. استخراج النص دون تعديل. ';
+    const datasetLink=doc.createElement('a');datasetLink.href='https://huggingface.co/datasets/tafsircenter/tafsir-mcp-data/blob/79cb1cf/quran.db';datasetLink.target='_blank';datasetLink.rel='noopener noreferrer';datasetLink.textContent='ملف المصدر';
+    const licenseLink=doc.createElement('a');licenseLink.href='https://creativecommons.org/licenses/by/4.0/';licenseLink.target='_blank';licenseLink.rel='noopener noreferrer';licenseLink.textContent='CC BY 4.0';
+    const termsLink=doc.createElement('a');termsLink.href='https://github.com/tafsircenter/tafsir-mcp/blob/main/LICENSE-DATA';termsLink.target='_blank';termsLink.rel='noopener noreferrer';termsLink.textContent='شروط البيانات';
+    versionLabel.append(datasetLink,' — ',licenseLink,' — ',termsLink);
     for(const row of data.rows){
       const article=doc.createElement('article');article.style.cssText='border-top:1px solid var(--border);padding:8px 0;white-space:pre-wrap;overflow-wrap:anywhere';
       const heading=doc.createElement('strong');heading.textContent='الآية '+row.a;
@@ -3059,53 +3085,40 @@
       }
       result.append(article);
     }
-    status.textContent='تم عرض نص التفسير الأصلي. راجع فوائد الآيات ومقاصد السورة في المصدر الرسمي.';
+    status.textContent='تم عرض نص التفسير من النسخة الموثقة دون تغيير. راجع فوائد الآيات ومقاصد السورة في المصدر الرسمي.';
   }
   async function load(){
     const ref=sync();if(!ref||busy)return;
     const rev=++revision, cached=cache.get(ref.key);
     if(cached){render(cached);return;}
-    busy=true;btn.disabled=true;status.textContent='جاري جلب التفسير وبيانات الإصدار...';
+    busy=true;btn.disabled=true;status.textContent='جاري قراءة ملف التفسير الموثق والتحقق من سلامته...';
     result.replaceChildren();versionLabel.textContent='';
     const ctl=makeController();controller=ctl;
     const timer=startTimer(()=>ctl.abort(),15000);
     const live=()=>rev===revision&&validRef()?.key===ref.key;
     try{
-      const options={signal:ctl.signal,credentials:'omit',cache:'no-store'};
-      async function readSource(url, kind){
-        let response;
-        try{response=await request(url,options);}
-        catch(e){throw Error(kind+'-network');}
-        if(!response.ok)throw Error(kind+'-http-'+response.status);
-        try{return await response.json();}
-        catch(e){throw Error(kind+'-json');}
-      }
-      const [data,meta]=await Promise.all([
-        readSource(base+'/api/v1/translation/sura/'+key+'/'+ref.s,'verses'),
-        readSource(base+'/api/v1/translations/list/ar?localization=ar','version')
-      ]);
-      const verified=validate(data,meta,ref);
-      if(!live())return;
+      const data=await readLocalDataset(ctl);
+      const verified=validateLocalDataset(data,ref,databaseHash,datasetRevision);
+      if(!live()||ctl.signal.aborted)return;
+      localDataset=data;
       if(cache.size>=24)cache.delete(cache.keys().next().value);
       cache.set(ref.key,verified);render(verified);
     }catch(e){
       if(live()){
         const reasons={
-          'verses-network':'تعذر الاتصال بخدمة نص التفسير.',
-          'version-network':'تعذر الاتصال بخدمة بيانات الإصدار.',
-          'verses-json':'استجابة نص التفسير ليست JSON صالحًا.',
-          'version-json':'استجابة بيانات الإصدار ليست JSON صالحًا.',
-          'source version missing':'بيانات الإصدار لا تطابق البنية أو صيغة الإصدار المطلوبة.',
-          'invalid response':'بنية استجابة نص التفسير غير مطابقة.',
-          'reference mismatch':'مرجع السورة أو رقم الآية غير مطابق.',
+          'dataset-network':'تعذر قراءة ملف التفسير داخل التطبيق.',
+          'dataset-crypto':'تعذر التحقق الرقمي من الملف في هذا المتصفح.',
+          'dataset-integrity':'بصمة ملف التفسير غير مطابقة للنسخة الموثقة.',
+          'dataset-json':'ملف التفسير ليس JSON صالحًا.',
+          'dataset-source':'بيانات توثيق المصدر غير مطابقة.',
           'invalid verse':'بيانات إحدى الآيات ناقصة أو غير مطابقة.',
           'missing verse':'نص تفسير إحدى الآيات المحددة مفقود.'
         };
         const code=e?.message||'';
-        const http=/^(verses|version)-http-(\d{1,3})$/.exec(code);
-        const reason=ctl.signal.aborted?'انتهت مهلة الاتصال بالمصدر (15 ثانية).':
-          http?('خدمة '+(http[1]==='verses'?'نص التفسير':'بيانات الإصدار')+' أعادت HTTP '+http[2]+'.'):
-          (Object.prototype.hasOwnProperty.call(reasons,code)?reasons[code]:'تعذر التحقق من التفسير أو الإصدار لسبب غير محدد.');
+        const http=/^dataset-http-(\d{1,3})$/.exec(code);
+        const reason=ctl.signal.aborted?'انتهت مهلة قراءة الملف (15 ثانية).':
+          http?('تعذر قراءة ملف التفسير: HTTP '+http[1]+'.'):
+          (Object.prototype.hasOwnProperty.call(reasons,code)?reasons[code]:'تعذر التحقق من ملف التفسير لسبب غير محدد.');
         result.replaceChildren();versionLabel.textContent='';
         status.textContent=reason+' افتح المصدر الرسمي أدناه؛ لم يتم عرض نص غير موثق.';
       }
