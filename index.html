@@ -3533,7 +3533,7 @@
     function ai03BatchApprove(session,entry){
       if(ai03Busy||ai03BatchUnavailable())return;
       try{
-        if(session!==ai03BatchSession||!session.accepted||!session.entries.includes(entry)||entry.state!=='pass'||session.signature!==ai03BatchSignature())throw Error('نتيجة المراجعة لا تطابق الدفعة الحالية.');
+        if(session!==ai03BatchSession||!session.accepted||!session.entries.includes(entry)||entry.state!=='pass')throw Error('نتيجة المراجعة لا تطابق الدفعة الحالية.');
         ai03BatchAssertFresh(entry);
         if(!entry.ayah||!entry.reason)throw Error('بيانات المراجعة ناقصة.');
         if(!confirm('هل قرأت النص القرآني والتفسير الكامل والمستندات، وتحققت من معنى العنوان والبصيرة لهذه الحلقة وحدها؟ لا يعني الاعتماد النشر.'))return;
