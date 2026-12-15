@@ -1319,11 +1319,13 @@
 
     exportJsonBtn.addEventListener('click', () => {
       let archive;try{migrateBatchArchive(readStoredBatch());archive=archiveRecords();}catch(e){showStatus(archiveStatus,'⚠️ تعذر قراءة الأرشيف للنسخ الاحتياطي.','err');$('archiveDetails').open=true;return;}
+      let editorial;try{editorial={drafts:ai03Read('drafts'),approved:ai03Read('approved')};}catch(e){alert('⚠️ تعذر قراءة سجل مراجعة البصائر؛ لم تُصدّر نسخة ناقصة.');return;}
       const payload = {
         version: '4.0',
         prefs: JSON.parse(localStorage.getItem('basiirat_prefs_v4') || '{}'),
         batch: getBatchItems(),
         archive,
+        editorial,
         current: {
           surah: surahSelect.value,
           ayahFrom: ayahFrom.value,
@@ -1345,9 +1347,19 @@
     importJsonInput.addEventListener('change', async (e) => {
       const file = e.target.files[0];
       if (!file) return;
+      let editorialBusy=false;
       try {
         const data = JSON.parse(await file.text());
-        if(exportBusy||batchBusy||xImageBusy)return;
+        if(exportBusy||batchBusy||xImageBusy||ai03Busy)return;
+        let editorialPlan=null;
+        if(Object.hasOwn(data,'editorial')){
+          if(fetchBusy||isRecording||voiceBusy)return;
+          ai03Busy=true;editorialBusy=true;
+          editorialPlan=await ai03BackupPlan(data.editorial);
+          if(exportBusy||batchBusy||xImageBusy||fetchBusy||isRecording||voiceBusy)throw Error('بدأت عملية أخرى؛ أعد الاستيراد.');
+          ai03BackupAssertUnchanged(editorialPlan);
+          if(editorialPlan.addedApproved&&!confirm('هل هذه نسختك الاحتياطية الموثوقة؟ ستُستعاد '+editorialPlan.addedApproved+' من الاعتمادات البشرية المسجلة سابقًا دون استبدال السجلات المحلية. يظل التحقق من النص والتفسير قبل الإنتاج إلزاميًا.'))return;
+        }
         if(Object.hasOwn(data,'archive')&&!Array.isArray(data.archive))throw Error('أرشيف غير صالح');
         let currentArchive;
         try{currentArchive=archiveRecords();}catch(e){
@@ -1380,11 +1392,17 @@
         drawFrame(0, 0.25, 'both', 1.0, 1.0);
         updateSEO();
         renderArchive();renderBatchQueue(getBatchItems());
-        alert('✅ تم استيراد النسخة الاحتياطية بنجاح.');
+        if(editorialPlan){
+          ai03BackupApply(editorialPlan);
+          ai03ResetReview();ai03BatchReset();ai03Expected=null;$('ai03Prompt').value='';
+        }
+        alert('✅ تم استيراد النسخة الاحتياطية بنجاح.'+(editorialPlan?'\nمسودات مستعادة: '+editorialPlan.addedDrafts+' | اعتمادات مستعادة: '+editorialPlan.addedApproved+' | سجلات محلية محفوظة: '+editorialPlan.skipped:''));
       } catch (err) {
-        alert('⚠️ تعذر قراءة ملف JSON.');
+        alert('⚠️ تعذر استكمال استيراد ملف JSON: '+(err.message||'خطأ غير معروف'));
+      }finally{
+        if(editorialBusy)ai03Busy=false;
+        e.target.value = '';
       }
-      e.target.value = '';
     });
 
     try{migrateBatchArchive(readStoredBatch());}catch(e){}
@@ -3439,6 +3457,54 @@
       return v;
     }
     function ai03Write(kind,rows){localStorage.setItem(ai03Storage(kind),JSON.stringify(rows));}
+    // BACKUP-13: restore only previously reviewed records from a trusted local backup.
+    // Existing keys win (including a local draft whose approval was revoked).
+    function ai03BackupMap(value){
+      if(!value||typeof value!=='object'||Array.isArray(value))throw Error('سجل مراجعة احتياطي غير صالح.');
+      return value;
+    }
+    async function ai03BackupPlan(value){
+      ai03BackupMap(value);
+      const incomingDrafts=ai03BackupMap(value.drafts),incomingApproved=ai03BackupMap(value.approved);
+      const beforeDrafts=localStorage.getItem(ai03Storage('drafts')),beforeApproved=localStorage.getItem(ai03Storage('approved'));
+      const drafts=ai03Read('drafts'),approved=ai03Read('approved');
+      const checked=new Map();
+      for(const [key,d] of Object.entries(incomingDrafts)){
+        if(!d||d.revision!=='79cb1cf'||ai03Key(d)!==key)throw Error('مسودة احتياطية غير مطابقة.');
+        const ref=ai03Ref(d.s,d.a1,d.a2);
+        const canonical=ai03CheckDraft(d,await tafsirReferencePanel.verified(ref));
+        if(ai03Key(canonical)!==key)throw Error('مفتاح مسودة غير مطابق.');
+        checked.set(key,canonical);
+      }
+      const checkedApproved=new Map();
+      for(const [key,a] of Object.entries(incomingApproved)){
+        const d=checked.get(key);
+        if(!d||!a||a.key!==key||a.revision!==d.revision||a.review!=='PASS'||a.human!==true||
+           a.evidence!==JSON.stringify(d.evidence)||typeof a.ayah!=='string'||!a.ayah.trim()||
+           typeof a.reason!=='string'||!a.reason.trim()||typeof a.at!=='string'||!Number.isFinite(Date.parse(a.at)))
+          throw Error('اعتماد احتياطي غير مطابق للمسودة أو المستند.');
+        checkedApproved.set(key,{key,revision:d.revision,review:'PASS',human:true,evidence:a.evidence,ayah:a.ayah,reason:a.reason,at:a.at});
+      }
+      let addedDrafts=0,addedApproved=0,skipped=0;
+      for(const [key,d] of checked){
+        if(Object.hasOwn(drafts,key)||Object.hasOwn(approved,key)){skipped++;continue;}
+        drafts[key]=d;addedDrafts++;
+        if(checkedApproved.has(key)){approved[key]=checkedApproved.get(key);addedApproved++;}
+      }
+      return {beforeDrafts,beforeApproved,drafts,approved,addedDrafts,addedApproved,skipped};
+    }
+    function ai03BackupAssertUnchanged(plan){
+      if(localStorage.getItem(ai03Storage('drafts'))!==plan.beforeDrafts||
+         localStorage.getItem(ai03Storage('approved'))!==plan.beforeApproved)
+        throw Error('تغير سجل المراجعة أثناء الاستيراد؛ أعد المحاولة.');
+    }
+    function ai03BackupApply(plan){
+      ai03BackupAssertUnchanged(plan);
+      if(!plan.addedDrafts)return;
+      const restore=(kind,raw)=>raw===null?localStorage.removeItem(ai03Storage(kind)):localStorage.setItem(ai03Storage(kind),raw);
+      try{ai03Write('drafts',plan.drafts);if(plan.addedApproved)ai03Write('approved',plan.approved);}
+      catch(e){restore('drafts',plan.beforeDrafts);restore('approved',plan.beforeApproved);throw e;}
+    }
     function ai03Ref(s,a1,a2){
       if(!Number.isInteger(s)||!SURAHS[s-1]||!Number.isInteger(a1)||!Number.isInteger(a2)||a1<1||a2<a1||a2>SURAHS[s-1][1]||a2-a1>6)throw Error('نطاق غير صالح؛ الحد 7 آيات.');
       return {s,a1,a2,key:s+':'+a1+':'+a2};
