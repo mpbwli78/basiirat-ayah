@@ -262,7 +262,7 @@
       </div>
       <div style="display:flex; align-items:center; gap:6px;">
         <button type="button" id="installPwaBtn" class="btn btn-gold" style="display:none; width:auto; padding:5px 10px; font-size:11.5px;">📲 تثبيت</button>
-        <span class="badge">v4.0 · EXPORT-COMPAT-02</span>
+        <span class="badge">v4.0 · AI-03</span>
       </div>
     </header>
 
@@ -397,6 +397,27 @@
       </details>
       <label>بصيرة الآية</label>
       <textarea id="insightText">حين تعجز حيلتك وتضيق بك السبل، سَلِّم أمرك كله إلى الله؛ فهو يرى تفاصيل ألمك، ويدبّر لك ما لا يخطر ببالك.</textarea>
+      <!-- AI-03: local source-grounded editorial workflow; no AI API or automatic publishing. -->
+      <details id="ai03Panel" style="margin:10px 0;padding:10px;border:1px solid var(--border);border-radius:12px">
+        <summary style="cursor:pointer;color:var(--gold);font-weight:700">إعداد البصيرة ومراجعتها بالذكاء الاصطناعي</summary>
+        <p>الذكاء الاصطناعي محرر وليس مفسرًا. يُراجع المعنى بشريًا قبل إنتاج أي محتوى جديد.</p>
+        <label for="ai03Ranges">نطاقات الدفعة (اختياري؛ كل سطر: سورة|من|إلى، حتى 10 نطاقات متسلسلة)</label>
+        <textarea id="ai03Ranges" rows="2" placeholder="1|1|7"></textarea>
+        <button type="button" class="btn btn-outline" id="ai03Prepare">إعداد طلب الصياغة من المرجع الموثق</button>
+        <textarea id="ai03Prompt" rows="5" readonly placeholder="طلب قابل للنسخ؛ الصقه في ChatGPT"></textarea>
+        <button type="button" class="btn btn-outline" id="ai03Copy">نسخ الطلب المعروض</button>
+        <label for="ai03Response">نتيجة الصياغة (JSON فقط كما في الطلب)</label>
+        <textarea id="ai03Response" rows="4" placeholder="الصق نتيجة الصياغة هنا"></textarea>
+        <button type="button" class="btn btn-outline" id="ai03Import">استقبال مسودة البصائر والتحقق من المستندات</button>
+        <button type="button" class="btn btn-outline" id="ai03Review">عرض مستند الحلقة الحالية وإعداد طلب مراجعة ثانية</button>
+        <pre id="ai03Evidence" style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit"></pre>
+        <label for="ai03Verdict">نتيجة المراجعة الثانية (JSON من محادثة مستقلة)</label>
+        <textarea id="ai03Verdict" rows="3"></textarea>
+        <label><input type="checkbox" id="ai03Human" style="width:auto"> قرأت التفسير كاملاً وقارنت كل معنى والعنوان والبصيرة بالمستند، وراجعت نتيجة المراجعة الثانية. لا توجد إضافات غير مسندة.</label>
+        <button type="button" class="btn btn-gold" id="ai03Approve">اعتماد هذه الحلقة فقط</button>
+        <small style="display:block;color:var(--muted)">مطابقة الاقتباس ليست تحققًا من صحة الاستنباط؛ عند الشك ارفض المسودة أو ارجع إلى أهل العلم. الاعتماد محلي لهذا الجهاز، ولا يُستورد من النسخ الاحتياطية.</small>
+        <div id="ai03Status" role="status" aria-live="polite" class="status"></div>
+      </details>
 
       <div style="background:#080e1c; border:1px solid rgba(234,179,8,0.25); border-radius:14px; padding:11px; margin-top:4px;">
         <label style="color:var(--gold); margin-bottom:7px;">🎙️ إضافة صوت البصيرة بعد التلاوة (اختياري):</label>
@@ -839,13 +860,14 @@
       while(titleHook.length+suffixTitle.length>100)titleHook=clipLabel(titleHook,Array.from(titleHook).length-1);
       const title=titleHook+suffixTitle;
       const tags='#بصيرة_آية #القرآن_الكريم #تدبر';
-      const body=ayahText.value.trim()+' '+ref+'\n\nبصيرة الآية:\n'+insightText.value.trim();
+      const credit='\n\n'+ai03Attribution()+'\nتلاوة: '+ai03Reader();
+      const body=ayahText.value.trim()+' '+ref+'\n\nبصيرة الآية:\n'+insightText.value.trim()+credit;
       if(platform==='x'){
-        const suffix='\n'+ref+'\n#بصيرة_آية #القرآن_الكريم';
+        const suffix='\n'+ref+'\n'+ai03Source()+'\n#بصيرة_آية #القرآن_الكريم';
         const post=clipLabel(hook,Math.max(1,140-Array.from(suffix).length))+suffix;
         return {title:clipLabel(hook,100),desc:post};
       }
-      if(platform==='tiktok')return {title:clipLabel(hook,100),desc:hook+'\n'+ref+'\n'+insightText.value.trim()+'\n'+tags+' #تلاوة'};
+      if(platform==='tiktok')return {title:clipLabel(hook,100),desc:hook+'\n'+ref+'\n'+insightText.value.trim()+credit+'\n'+tags+' #تلاوة'};
       if(platform==='facebook')return {title,desc:hook+'\n\n'+body+'\n\nتابع «بصيرة آية» للمزيد.\n'+tags};
       return {title,desc:body+'\n\nاشترك في قناة «بصيرة آية» لتصلك بصيرة قرآنية يومية قصيرة تلامس القلب.\n\n#بصيرة_آية #القرآن_الكريم #سورة_'+sName.replace(/\s+/g,'_')+' #تلاوات_خاشعة #تدبر #Shorts'};
     }
@@ -1189,6 +1211,8 @@
       const items=getBatchItems();
       const indices=items.map((item,i)=>({item,i})).filter(({item})=>item.selected&&(mode==='retry'?['failed','interrupted'].includes(item.state):item.state==='pending')).map(x=>x.i);
       if(!indices.length){showStatus(renderStatus,'لا توجد حلقات محددة مؤهلة لهذا الإجراء.','');return;}
+      for(const idx of indices){const err=await ai03Ready(items[idx],false);if(err){showStatus(renderStatus,'⚠️ الحلقة '+(idx+1)+': '+err,'err');return;}}
+      if(batchBusy||exportBusy||xImageBusy||fetchBusy||JSON.stringify(items)!==JSON.stringify(getBatchItems()))return;
       if(indices.some(i=>items[i].state==='interrupted')&&!confirm('قد يكون تنزيل حلقة متوقفة قد بدأ قبل إغلاق التطبيق. تحقق من ملفاتك أولاً. هل تريد إعادة المحاولة؟'))return;
       batchBusy=true;const unlockBatch=lockContentControls();
       let completed=0,failed=0,skipped=0,storageFailed=false;
@@ -2005,7 +2029,7 @@
       const cardX=54, cardW=846, centerX=cardX+cardW/2, innerMaxW=cardW-88;
       const safeTop=164, safeBottom=1536, maxH=safeBottom-safeTop;
       const headerH=94, refH=62, dividerH=48, badgeH=66, waveH=showWave?70:0, padV=52;
-      const fixedH=2*padV+headerH+refH+dividerH+badgeH+waveH;
+      const fixedH=2*padV+headerH+refH+dividerH+badgeH+waveH+108;
       function section(text,size,weight,family,spacing) {
         const fontStr=weight+' '+size+'px '+family;
         context.font=fontStr;
@@ -2465,6 +2489,12 @@
           ctx.fill();
         }
       }
+      const creditY=cardY+totalCardH-padV-76;
+      ctx.save();ctx.textAlign='center';ctx.direction='rtl';ctx.fillStyle='#cbd5e1';ctx.font='600 23px "Cairo", sans-serif';
+      ctx.fillText(ai03Source(),centerX,creditY,innerMaxW);
+      ctx.fillText('مركز تفسير للدراسات القرآنية',centerX,creditY+32,innerMaxW);
+      ctx.fillStyle=th.accent;ctx.font='700 25px "Cairo", sans-serif';
+      ctx.fillText('تلاوة: '+ai03Reader(),centerX,creditY+65,innerMaxW);ctx.restore();
     }
 
     testAnimBtn.addEventListener('click', () => {
@@ -2649,6 +2679,9 @@
 
     async function renderAndDownload() {
       if(exportBusy||xImageBusy)return false;
+      const approvedError=await ai03Ready();
+      if(exportBusy||xImageBusy)return false;
+      if(approvedError){showStatus(renderStatus,'⚠️ '+approvedError,'err');return false;}
       const safetyError=contentSafetyError();
       if(safetyError){showStatus(renderStatus,'⚠️ '+safetyError,'err');return false;}
       const profile=exportProfile();
@@ -2839,7 +2872,7 @@
 
         const isMp4 = (recorder.mimeType || '').includes('mp4');
         const ext = isMp4 ? 'mp4' : 'webm';
-        if(contentSafetyError()||exportSnapshot()!==snapshot)throw Error('تغير محتوى الحلقة أثناء التصدير؛ لم يحفظ الفيديو.');
+        if(contentSafetyError()||ai03ApprovalError()||exportSnapshot()!==snapshot)throw Error('تغير محتوى الحلقة أو اعتمادها أثناء التصدير؛ لم يحفظ الفيديو.');
         // EXPORT-COMPAT-02: finalize the container locally before saving; keep encoded samples unchanged.
         const recordedSeconds=(performance.now()-recordingStarted)/1000;
         let outBlob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
@@ -2851,7 +2884,7 @@
             outBlob=new Blob(finalized,{type:'video/mp4'});
           }catch(e){if(e.message==='MP4: unsupported track or codec')throw new Error('لم ينتج المتصفح ترميز H.264/AAC المطلوب. استخدم متصفحًا أو جهازًا يدعمه؛ أو اختر YouTube فقط. لم يُنزّل الفيديو ولم يُسجل نجاحه.');throw new Error('تعذر تجهيز ملف MP4 آمن للنشر؛ لم يُنزّل الفيديو ولم يُسجل نجاحه. '+e.message);}
         }
-        if(contentSafetyError()||exportSnapshot()!==snapshot)throw new Error('تغير محتوى الحلقة أثناء تجهيز الملف؛ أعد المحاولة.');
+        if(contentSafetyError()||ai03ApprovalError()||exportSnapshot()!==snapshot)throw new Error('تغير محتوى الحلقة أو اعتمادها أثناء تجهيز الملف؛ أعد المحاولة.');
         if(!outBlob.size)throw Error('ملف الفيديو فارغ.');
         if(platformDurationError(profile,recordedSeconds))throw Error('تجاوز التسجيل حد مدة التصدير؛ لم يُحفظ الفيديو.');
         if(profile.strictMp4&&!isMp4)throw Error('لم ينتج المتصفح ملف MP4 المطلوب.');
@@ -2877,6 +2910,7 @@
     renderBtn.addEventListener('click',()=>{if(!batchBusy)renderAndDownload();});
 
     async function copyText(txt, label) {
+      const check=await ai03Ready();if(check){showStatus(copyStatus,'⚠️ '+check,'err');return;}
       try {
         await navigator.clipboard.writeText(txt);
         showStatus(copyStatus, `✅ تم نسخ ${label} إلى الحافظة بنجاح!`, 'ok');
@@ -2892,7 +2926,7 @@
       if(fetchBusy)return 'انتظر اكتمال جلب الآيات.';
       if(!validText(selectedReference()))return 'اجلب النص القرآني كاملاً أو أكد مطابقته يدويًا.';
       if(!insightText.value.trim())return 'أدخل نص البصيرة أولاً.';
-      return '';
+      return ai03ApprovalError();
     }
     function xContentSnapshot(){
       return JSON.stringify([selectedReference()?.key,ayahText.value.trim(),insightText.value.trim(),currentTitleHook,currentTheme,brandFooterInput.value]);
@@ -2916,7 +2950,7 @@
           const a=section(ayah,58-step*2,'"Amiri", serif','700');
           const i=section(insight,44-step,'"Cairo", sans-serif','600');
           if(!a||!i)continue;
-          const height=294+a.lines.length*a.lineH+i.lines.length*i.lineH;
+          const height=380+a.lines.length*a.lineH+i.lines.length*i.lineH;
           if(height<=H-160){layout={H,a,i,height};break;}
         }
         if(layout)break;
@@ -2935,10 +2969,14 @@
       c.strokeStyle=th.accent;c.lineWidth=2;c.beginPath();c.moveTo(360,y+12);c.lineTo(720,y+12);c.stroke();y+=44;
       line('بصيرة الآية','800 34px "Cairo", sans-serif',th.accent,y+34);y+=57;
       for(const t of i.lines){line(t,i.font,'#f8fafc',y+i.size);y+=i.lineH;}
-      line('بصيرة آية','700 28px "Cairo", sans-serif','#cbd5e1',y+35);
+      line(ai03Source(),'600 28px "Cairo", sans-serif','#cbd5e1',y+35);
+      line('مركز تفسير للدراسات القرآنية','600 26px "Cairo", sans-serif','#cbd5e1',y+73);
+      line('بصيرة آية','700 28px "Cairo", sans-serif',th.accent,y+111);
       return {canvas:card,layout};
     }
     async function downloadXImage(){
+      if(xImageBusy)return false;
+      const check=await ai03Ready();if(check){showStatus(xExportStatus,'⚠️ '+check,'err');return false;}
       if(xImageBusy)return false;
       const err=xTextError();if(err){showStatus(xExportStatus,'⚠️ '+err,'err');return false;}
       const archiveItem=currentArchiveItem();
@@ -2959,6 +2997,7 @@
       finally{xImageBusy=false;unlock();renderArchive();renderBatchQueue(getBatchItems());}
     }
     async function copyXPost(){
+      const check=await ai03Ready();if(check){showStatus(xExportStatus,'⚠️ '+check,'err');return false;}
       const err=xTextError();if(err){showStatus(xExportStatus,'⚠️ '+err,'err');return false;}
       const post=buildPlatformMetadata('x').desc;
       metadataPlatform.value='x';savePrefs();updateSEO();
@@ -3134,10 +3173,190 @@
   panel.addEventListener('toggle',sync);
   btn.addEventListener('click',load);
   sync();
-  return {sync,load};
+  // Reuse the same integrity-verified dataset, without writing production state.
+  function peekVerified(ref){
+    if(!localDataset)return null;
+    return validateLocalDataset(localDataset,ref,databaseHash,datasetRevision);
+  }
+  async function verified(ref){
+    if(!ref)throw Error('اختر مرجعًا صالحًا.');
+    if(localDataset)return peekVerified(ref);
+    const ctl=makeController(),timer=startTimer(()=>ctl.abort(),15000);
+    try{
+      const data=await readLocalDataset(ctl);
+      const checked=validateLocalDataset(data,ref,databaseHash,datasetRevision);
+      if(ctl.signal.aborted)throw Error('dataset-network');
+      localDataset=data;
+      return checked;
+    }finally{stopTimer(timer);}
+  }
+  return {sync,load,verified,peekVerified};
 }
-    let tafsirReferencePanel=null;
+    var tafsirReferencePanel=null;
     try{tafsirReferencePanel=initTafsirPanel(document,selectedReference,(url,options)=>fetch(url,options),()=>new AbortController(),(fn,ms)=>setTimeout(fn,ms),id=>clearTimeout(id));}catch(e){console.warn("Tafsir reference unavailable",e);}
+
+    // AI-03: a separate local editorial ledger, not a security/authentication boundary.
+    // Review results are not trusted as proof of meaning; the user must explicitly approve.
+    function ai03Source(){return 'مستفادة من المختصر في تفسير القرآن الكريم';}
+    function ai03Attribution(){return ai03Source()+' — مركز تفسير للدراسات القرآنية (صياغة بالمعنى؛ CC BY 4.0) https://quranenc.com/ar/browse/arabic_mokhtasar';}
+    function ai03Reader(){return (reciterSelect.selectedOptions[0]?.textContent||'').split(' (')[0].trim();}
+    function ai03Storage(kind){return 'basiirat_ai03_'+kind+'_v1';}
+    function ai03Read(kind){
+      const v=JSON.parse(localStorage.getItem(ai03Storage(kind))||'{}');
+      if(!v||typeof v!=='object'||Array.isArray(v))throw Error('سجل مراجعة البصائر غير صالح.');
+      return v;
+    }
+    function ai03Write(kind,rows){localStorage.setItem(ai03Storage(kind),JSON.stringify(rows));}
+    function ai03Ref(s,a1,a2){
+      if(!Number.isInteger(s)||!SURAHS[s-1]||!Number.isInteger(a1)||!Number.isInteger(a2)||a1<1||a2<a1||a2>SURAHS[s-1][1]||a2-a1>6)throw Error('نطاق غير صالح؛ الحد 7 آيات.');
+      return {s,a1,a2,key:s+':'+a1+':'+a2};
+    }
+    function ai03Current(){
+      const r=selectedReference();if(!r)return null;
+      return {s:r.s,a1:r.a1,a2:r.a2,hook:String(currentTitleHook||'').trim(),ins:insightText.value.trim(),ayah:ayahText.value.trim()};
+    }
+    function ai03Key(item){return JSON.stringify([item.s,item.a1,item.a2,item.hook,item.ins]);}
+    function ai03String(v,max){
+      if(typeof v!=='string'||!v.trim()||v!==v.trim()||v.length>max||/[\r\n|]/.test(v))throw Error('نص غير صالح أو طويل جدًا.');
+      return v;
+    }
+    function ai03CheckDraft(d,source){
+      const r=ai03Ref(d.s,d.a1,d.a2);
+      ai03String(d.hook,160);ai03String(d.ins,1500);
+      if(!source||source.revision!=='79cb1cf'||!Array.isArray(d.evidence)||d.evidence.length<1||d.evidence.length>12)throw Error('لا يوجد مستند موثق لكل بصيرة.');
+      for(const e of d.evidence){
+        const q=ai03String(e?.quote,4000);
+        const original=source.rows.find(row=>row.a===e.verse)?.translation;
+        if(!original||!original.includes(q))throw Error('الاقتباس غير مطابق حرفيًا لتفسير الآية المحددة.');
+      }
+      return {s:r.s,a1:r.a1,a2:r.a2,hook:d.hook,ins:d.ins,evidence:d.evidence.map(e=>({verse:e.verse,quote:e.quote})),revision:source.revision};
+    }
+    function ai03ApprovalError(item=ai03Current(),requireAyah=true){
+      try{
+        if(!item||!item.hook||!item.ins)return 'أدخل بصيرة وعنوانًا ثم راجعهما.';
+        const key=ai03Key(item),a=ai03Read('approved')[key],d=ai03Read('drafts')[key];
+        if(!a||!d||a.key!==key||a.revision!=='79cb1cf'||a.review!=='PASS'||a.human!==true||a.evidence!==JSON.stringify(d.evidence)||!a.ayah)return 'البصيرة غير معتمدة؛ افتح إعداد البصيرة والمراجعة.';
+        if(requireAyah&&a.ayah!==item.ayah)return 'تغير النص القرآني منذ الاعتماد؛ أعد المراجعة.';
+        const source=tafsirReferencePanel?.peekVerified(ai03Ref(item.s,item.a1,item.a2));
+        ai03CheckDraft(d,source);
+        if(ai03Key(d)!==key)return 'تغيرت المسودة؛ أعد المراجعة.';
+        return '';
+      }catch(e){return 'تعذر التحقق من اعتماد البصيرة: '+e.message;}
+    }
+    async function ai03Ready(item=ai03Current(),requireAyah=true){
+      try{
+        if(!item||!tafsirReferencePanel)throw Error('المرجع غير متاح.');
+        await tafsirReferencePanel.verified(ai03Ref(item.s,item.a1,item.a2));
+        if(requireAyah&&JSON.stringify(item)!==JSON.stringify(ai03Current()))throw Error('تغير المحتوى أثناء التحقق.');
+        return ai03ApprovalError(item,requireAyah);
+      }catch(e){return 'تعذر التحقق من التفسير؛ لم يسمح بالإنتاج. '+e.message;}
+    }
+    var ai03Expected=null,ai03ReviewSnapshot=null,ai03Busy=false;
+    function ai03Status(message,kind=''){showStatus($('ai03Status'),message,kind);}
+    function ai03ResetReview(){
+      ai03ReviewSnapshot=null;$('ai03Human').checked=false;$('ai03Verdict').value='';$('ai03Evidence').textContent='';
+    }
+    function ai03Policy(){
+      return 'أنت محرر لبصيرة آية ولست مفسرًا. استخدم فقط نص التفسير الموثق المقدم. لا تضف حكمًا أو حديثًا أو قصة أو سبب نزول أو وعدًا أو تعميمًا أو إسقاطًا خارج النص. لا تكتب أو تعدل نص القرآن. حافظ على السياق والقيود، وصغ بصيرة موجزة وعنوانًا صادقًا. لكل معنى والعنوان مستند حرفي من تفسير الآيات نفسها مع رقم الآية. إذا لم تستطع الالتزام ارفض، ولا تخترع شيئًا. لا تغيّر أرقام السور والآيات ولا تضف حقولًا أخرى.';
+    }
+    function ai03Ranges(){
+      const raw=$('ai03Ranges').value.trim();
+      if(!raw){const r=selectedReference();if(!r)throw Error('اختر الآيات.');return [ai03Ref(r.s,r.a1,r.a2)];}
+      const lines=raw.split(/\r?\n/).filter(x=>x.trim());
+      if(lines.length>10)throw Error('الحد 10 نطاقات لكل طلب.');
+      const refs=lines.map(x=>{if(!/^\s*\d+\s*\|\s*\d+\s*\|\s*\d+\s*$/.test(x))throw Error('صيغة النطاق غير صحيحة.');return ai03Ref(...x.split('|').map(Number));});
+      for(let i=1;i<refs.length;i++){
+        const p=refs[i-1],r=refs[i],same=r.s===p.s&&r.a1===p.a2+1,next=r.s===p.s+1&&p.a2===SURAHS[p.s-1][1]&&r.a1===1;
+        if(!same&&!next)throw Error('نطاقات الدفعة يجب أن تكون متتابعة دون فجوات أو تكرار.');
+      }
+      return refs;
+    }
+    async function ai03Prepare(){
+      if(ai03Busy||batchBusy||exportBusy||xImageBusy||fetchBusy)return;
+      ai03Busy=true;ai03Expected=null;
+      try{
+        const refs=ai03Ranges(),data=[];
+        for(const r of refs){
+          const v=await tafsirReferencePanel.verified(r);
+          // The app fetches Qur'an independently on opening each episode; AI cannot supply it.
+          data.push({...r,ayah:validText(selectedReference())&&selectedReference()?.key===r.key?ayahText.value.trim():null,tafsir:v.rows.map(x=>({verse:x.a,text:x.translation}))});
+        }
+        if(JSON.stringify(refs)!==JSON.stringify(ai03Ranges()))throw Error('تغيرت النطاقات؛ أعد إعداد الطلب.');
+        ai03Expected=refs.map(r=>r.key);
+        $('ai03Prompt').value=ai03Policy()+'\nأعد مصفوفة JSON فقط بنفس ترتيب النطاقات. لكل عنصر: {"s":رقم,"a1":رقم,"a2":رقم,"hook":"العنوان","ins":"البصيرة","evidence":[{"verse":رقم,"quote":"اقتباس حرفي متصل"}]}. لا تستخدم | أو أسطرًا داخل الحقول. إذا تعذرت صياغة أي عنصر أعد {"error":"سبب الرفض"} بدل المصفوفة. النص القرآني إن لم يكن مرفقًا سيجلبه التطبيق بنفسه؛ لا تستحضره من ذاكرتك.\nالمصدر: المختصر — مركز تفسير، نسخة البيانات 79cb1cf.\n'+JSON.stringify(data,null,2);
+        ai03Status('الطلب جاهز؛ انسخه إلى ChatGPT. لم يُعتمد أي محتوى.','ok');
+      }catch(e){$('ai03Prompt').value='';ai03Status('تعذر إعداد الطلب: '+e.message,'err');}
+      finally{ai03Busy=false;}
+    }
+    async function ai03Import(){
+      if(ai03Busy||batchBusy||exportBusy||xImageBusy||fetchBusy)return;
+      ai03Busy=true;
+      try{
+        const input=$('ai03Response').value,expected=ai03Expected;
+        const rows=JSON.parse(input);
+        if(!expected||!Array.isArray(rows)||rows.length!==expected.length)throw Error('جهّز الطلب أولًا؛ عدد النتائج لا يطابق النطاقات.');
+        const drafts=[];
+        for(let i=0;i<rows.length;i++){
+          const d=rows[i],r=ai03Ref(d.s,d.a1,d.a2);
+          if(r.key!==expected[i])throw Error('مرجع النتيجة لا يطابق الطلب.');
+          drafts.push(ai03CheckDraft(d,await tafsirReferencePanel.verified(r)));
+        }
+        if(input!==$('ai03Response').value||expected!==ai03Expected||batchBusy||exportBusy||xImageBusy||fetchBusy)throw Error('تغيرت البيانات؛ أعد المحاولة.');
+        if(drafts.length===1&&selectedReference()?.key!==expected[0])throw Error('افتح نطاق الحلقة المطلوب أولًا.');
+        if(!confirm(drafts.length===1?'هل تريد استبدال عنوان وبصيرة الحلقة الحالية بمسودة غير معتمدة؟':'هل تريد تجهيز مسودات الدفعة؟ القائمة المحفوظة لن تتغير حتى تضغط حفظ القائمة.'))return;
+        const saved=ai03Read('drafts'),approved=ai03Read('approved');
+        for(const d of drafts){const k=ai03Key(d);saved[k]=d;delete approved[k];}
+        ai03Write('approved',approved);ai03Write('drafts',saved);
+        ai03ResetReview();
+        if(drafts.length===1){currentTitleHook=drafts[0].hook;insightText.value=drafts[0].ins;insightText.dispatchEvent(new Event('input'));drawFrame(0,.25,'both',1,1);updateSEO();}
+        else{batchInput.value=drafts.map(d=>[d.s,d.a1,d.a2,d.hook,d.ins].join('|')).join('\n');batchImportBox.style.display='block';backupBox.style.display='none';}
+        ai03Status('المستندات مطابقة نصيًا. المسودات غير معتمدة. '+(drafts.length>1?'احفظ القائمة ثم افتح كل حلقة للمراجعة.':'ابدأ المراجعة الثانية.'),'ok');
+      }catch(e){ai03Status('رُفضت المسودة: '+e.message,'err');}
+      finally{ai03Busy=false;}
+    }
+    async function ai03Review(){
+      if(ai03Busy||batchBusy||exportBusy||xImageBusy||fetchBusy)return;
+      ai03Busy=true;ai03ResetReview();
+      try{
+        const item=ai03Current(),ref=selectedReference();
+        if(!item||!validText(ref))throw Error('اجلب نص القرآن أو أكد مطابقته أولًا.');
+        const key=ai03Key(item),draft=ai03Read('drafts')[key],source=await tafsirReferencePanel.verified(ai03Ref(item.s,item.a1,item.a2));
+        if(!draft)throw Error('لا توجد مسودة موثقة لهذا العنوان والنص؛ جهّز طلبًا واستقبل النتيجة.');
+        ai03CheckDraft(draft,source);
+        if(JSON.stringify(item)!==JSON.stringify(ai03Current()))throw Error('تغير محتوى الحلقة.');
+        const review={reference:ref.key,ayah:item.ayah,hook:item.hook,ins:item.ins,evidence:draft.evidence};
+        ai03ReviewSnapshot={item,key,draft,review};
+        $('ai03Evidence').textContent='التفسير الكامل:\n'+source.rows.map(r=>r.a+': '+r.translation).join('\n\n')+'\n\nالعنوان: '+item.hook+'\nالبصيرة: '+item.ins+'\n\nالمستندات:\n'+draft.evidence.map(e=>e.verse+': '+e.quote).join('\n');
+        $('ai03Prompt').value='راجع هذه المسودة في محادثة مستقلة. '+ai03Policy()+'\nقارن كل دعوى والعنوان بالتفسير الكامل. إذا وجدت تجاوزًا أو احتمالًا أو نقصًا فارجع FAIL مع السبب. PASS ليس ضمانًا ولا اعتمادًا. أعد JSON فقط: {"verdict":"PASS أو FAIL","review":'+JSON.stringify(review)+',"reason":"سبب الحكم"}. انسخ review حرفيًا دون تغيير.\nالتفسير الكامل:\n'+JSON.stringify(source.rows,null,2);
+        ai03Status('انسخ طلب المراجعة إلى محادثة مستقلة، ثم الصق النتيجة واقرأ التفسير قبل الاعتماد.','ok');
+      }catch(e){$('ai03Prompt').value='';ai03Status('تعذرت المراجعة: '+e.message,'err');}
+      finally{ai03Busy=false;}
+    }
+    function ai03Approve(){
+      if(ai03Busy||batchBusy||exportBusy||xImageBusy||fetchBusy)return;
+      try{
+        const snap=ai03ReviewSnapshot,item=ai03Current();
+        if(!snap||!item||JSON.stringify(item)!==JSON.stringify(snap.item)||!validText(selectedReference()))throw Error('لا توجد مراجعة صالحة للمحتوى الحالي.');
+        const d=ai03Read('drafts')[snap.key];
+        if(JSON.stringify(d)!==JSON.stringify(snap.draft))throw Error('تغير المستند.');
+        ai03CheckDraft(d,tafsirReferencePanel.peekVerified(ai03Ref(item.s,item.a1,item.a2)));
+        const v=JSON.parse($('ai03Verdict').value),r=v.review;
+        if(v.verdict!=='PASS'||typeof v.reason!=='string'||!v.reason.trim()||!r||r.reference!==snap.review.reference||r.ayah!==item.ayah||r.hook!==item.hook||r.ins!==item.ins||JSON.stringify(r.evidence)!==JSON.stringify(d.evidence))throw Error('المراجعة الثانية غير مقبولة أو لا تطابق الحلقة.');
+        if(!$('ai03Human').checked)throw Error('المراجعة البشرية إلزامية.');
+        if(!confirm('هل تعتمد معنى العنوان والبصيرة الحاليين بناءً على التفسير؟ لا يعني ذلك نشر المحتوى.'))return;
+        const rows=ai03Read('approved');
+        rows[snap.key]={key:snap.key,revision:d.revision,review:'PASS',human:true,evidence:JSON.stringify(d.evidence),ayah:item.ayah,reason:v.reason,at:new Date().toISOString()};
+        ai03Write('approved',rows);ai03ResetReview();ai03Status('تم اعتماد هذه النسخة فقط؛ يمكنك إنتاجها.','ok');
+      }catch(e){ai03Status('لم يُعتمد المحتوى: '+e.message,'err');}
+    }
+    $('ai03Prepare').addEventListener('click',ai03Prepare);
+    $('ai03Copy').addEventListener('click',async()=>{try{if(!$('ai03Prompt').value)throw Error('لا يوجد طلب.');await navigator.clipboard.writeText($('ai03Prompt').value);ai03Status('تم نسخ الطلب.','ok');}catch(e){ai03Status('انسخ النص يدويًا من الصندوق.','err');}});
+    $('ai03Import').addEventListener('click',ai03Import);
+    $('ai03Review').addEventListener('click',ai03Review);
+    $('ai03Approve').addEventListener('click',ai03Approve);
+    // A changed text/reference never inherits the approval of a different exact episode.
+    for(const el of [surahSelect,ayahFrom,ayahTo,ayahText,insightText])el.addEventListener('input',ai03ResetReview);
+
   </script>
 </body>
 </html>
