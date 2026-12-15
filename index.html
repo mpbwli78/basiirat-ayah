@@ -350,7 +350,7 @@
 
       <label for="productionMode">نوع المحتوى</label>
       <select id="productionMode"><option value="insight" selected>تلاوة مع البصيرة</option><option value="recitation">تلاوة القرآن فقط</option></select>
-      <small id="recitationModeHint" style="display:none;color:var(--muted);margin:6px 0">تلاوة فقط: النص القرآني واسم القارئ وهوية القناة، دون بصيرة أو تفسير. الإنتاج الفردي فقط، حتى 14 آية وبصيغة MP4. حد 5 دقائق عند اختيار يوتيوب وحده، وإلا 3 دقائق. راجع النص والتلاوة قبل التصدير.</small>
+      <small id="recitationModeHint" style="display:none;color:var(--muted);margin:6px 0">تلاوة فقط: النص القرآني واسم القارئ وهوية القناة، دون بصيرة أو تفسير. عرض آية واحدة كاملة ثم التالية حسب توقيت التلاوة المجلوبة، دون تخمين. الإنتاج الفردي فقط، حتى 14 آية وبصيغة MP4. حد 5 دقائق عند اختيار يوتيوب وحده، وإلا 3 دقائق. راجع النص والتلاوة قبل التصدير.</small>
       <label>القارئ (قراء مختارون لتقليل مطالبات Content ID)</label>
       <select id="reciterSelect">
         <option value="Ghamadi_40kbps">سعد الغامدي (هادئ — قليل المطالبات)</option>
@@ -1464,7 +1464,7 @@
       return new Blob([out], { type: 'audio/wav' });
     }
 
-    async function mergeAudioBlobs(blobs) {
+    async function mergeAudioBlobs(blobs,verseBoundaries=null) {
       if (blobs.length === 1) return blobs[0];
       const tempCtx = new (window.AudioContext || window.webkitAudioContext)();
       const buffers = [];
@@ -1475,6 +1475,13 @@
       const totalLen = buffers.reduce((sum, buf) => sum + buf.length, 0);
       const numChannels = buffers[0].numberOfChannels;
       const sampleRate = buffers[0].sampleRate;
+      if(verseBoundaries){
+        let samples=0;
+        for(const buf of buffers){
+          if(!buf.length||buf.sampleRate!==sampleRate){await tempCtx.close();throw Error('تعذر تحديد توقيت الآيات بدقة.');}
+          samples+=buf.length;verseBoundaries.push(samples/sampleRate);
+        }
+      }
       const outBuf = tempCtx.createBuffer(numChannels, totalLen, sampleRate);
 
       for (let ch = 0; ch < numChannels; ch++) {
@@ -1675,12 +1682,42 @@
       audioFallbackBox.style.display='none';
     }
     function validText(ref){return !!ref&&verifiedText?.key===ref.key&&verifiedText.text===ayahText.value.trim()&&!!verifiedText.text;}
+    // LONG-09: verse boundaries are sample counts from the existing merged PCM audio, never estimated.
+    function makeVerseTimeline(texts,ends,ref,fullText){
+      if(!Array.isArray(texts)||!Array.isArray(ends)||texts.length!==ref.a2-ref.a1+1||ends.length!==texts.length||texts.some(t=>typeof t!=='string'||!t.trim())||'﴿'+texts.join(' ۝ ')+'﴾'!==fullText)throw Error('نصوص الآيات لا تطابق النطاق.');
+      let start=0;
+      const rows=texts.map((text,i)=>{
+        const end=ends[i];
+        if(!Number.isFinite(end)||end<=start)throw Error('توقيت آية غير صالح.');
+        const row=Object.freeze({verse:ref.a1+i,text,start,end});start=end;return row;
+      });
+      return Object.freeze({key:ref.key,reciter:ref.reciter,fullText,rows:Object.freeze(rows),duration:start});
+    }
+    function activeVerseTimeline(){
+      const ref=selectedReference(),v=verifiedRecitation,tl=v?.verseTimeline;
+      return ref&&validText(ref)&&v?.source==='fetched'&&v.key===ref.key&&v.reciter===ref.reciter&&ayahAudioUrl&&audioPlayer.src===ayahAudioUrl&&tl?.key===ref.key&&tl.reciter===ref.reciter&&tl.fullText===ayahText.value.trim()?tl:null;
+    }
+    function verseAtTime(timeline,time){
+      if(!timeline?.rows?.length||!Number.isFinite(time))return null;
+      const t=Math.max(0,time);
+      return timeline.rows.find(row=>t<row.end)||timeline.rows[timeline.rows.length-1];
+    }
+    function checkVerseDuration(timeline,duration){
+      if(timeline&&(!Number.isFinite(duration)||Math.abs(duration-timeline.duration)>.03))throw Error('مدة التلاوة لا تطابق توقيتات الآيات؛ أعد الجلب.');
+    }
+    function recitationPage(time=0){
+      const timeline=activeVerseTimeline(),row=verseAtTime(timeline,time);
+      if(row)return {text:row.text,progress:Math.max(0,Math.min(1,(time-row.start)/(row.end-row.start)))};
+      const ref=selectedReference();
+      return {text:ref&&ref.a1===ref.a2?ayahText.value.trim():'',progress:1};
+    }
     function contentSafetyError(){
       const ref=selectedReference();
       if(!ref)return 'تحقق من نطاق الآيات (من 1 إلى '+rangeLimit()+' آية صحيحة).';
       if(fetchBusy)return 'انتظر اكتمال جلب الآيات والتلاوة.';
       if(!validText(ref))return 'اجلب النص القرآني كاملاً أو أكد مطابقته يدويًا للآيات المختارة.';
       if(!verifiedRecitation||verifiedRecitation.key!==ref.key||verifiedRecitation.reciter!==ref.reciter||!ayahAudioUrl||audioPlayer.src!==ayahAudioUrl)return 'التلاوة غير مرتبطة بالآيات والقارئ الحاليين؛ اجلبها أو ارفع ملفًا مطابقًا.';
+      if(recitationOnly()&&ref.a2>ref.a1&&!activeVerseTimeline())return 'عرض آية بآية يتطلب جلب التلاوة الأصلية لكل آية؛ التسجيل اليدوي متعدد الآيات لا يملك توقيتات موثوقة.';
       if(isRecording||voiceBusy)return 'انتظر انتهاء التسجيل أو معالجة الصوت.';
       if(!recitationOnly()&&rawInsightBlob&&voiceEpisode!==episodeKey())return 'صوت البصيرة يخص محتوى آخر؛ احذفه أو سجل/ارفع صوتًا مطابقًا للنص الحالي.';
       if(!recitationOnly()&&rawInsightBlob&&!processedInsightUrl)return 'تعذر تجهيز صوت البصيرة؛ عالج الصوت أو احذفه.';
@@ -1730,7 +1767,7 @@
     });
 
     // The same validated Quran text path is used by individual production and group review.
-    async function fetchVerifiedQuranText(ref,signal){
+    async function fetchVerifiedQuranText(ref,signal,verseTexts=null){
       const {s:sNum,a1,a2}=ref;
         const texts=[];
         for(let a=a1;a<=a2;a++){
@@ -1744,6 +1781,7 @@
           texts.push(txt);
         }
       if(signal?.aborted)throw Error('أُلغي جلب النص القرآني');
+      if(verseTexts)verseTexts.push(...texts);
       return '﴿'+texts.join(' ۝ ')+'﴾';
     }
 
@@ -1762,7 +1800,8 @@
       directMp3Link.href=firstUrl;audioFallbackBox.style.display='grid';
       showStatus(fetchStatus,'⏳ جاري جلب نصوص الآيات والتلاوة الصوتية...','');
       try{
-        const verifiedAyah=await fetchVerifiedQuranText(ref,controller.signal);
+        const verseTexts=[],verseBoundaries=[];
+        const verifiedAyah=await fetchVerifiedQuranText(ref,controller.signal,verseTexts);
         if(!current())return false;
         ayahText.value=verifiedAyah;
         verifiedText={key:ref.key,text:ayahText.value,source:'fetched'};
@@ -1774,10 +1813,11 @@
           if(!blob.size)throw Error('ملف التلاوة فارغ');
           blobs.push(blob);
         }
-        const finalBlob=await mergeAudioBlobs(blobs);
+        const finalBlob=await mergeAudioBlobs(blobs,verseBoundaries);
+        const verseTimeline=blobs.length>1?makeVerseTimeline(verseTexts,verseBoundaries,ref,verifiedAyah):null;
         if(!current()||!validText(ref))return false;
         ayahAudioUrl=URL.createObjectURL(finalBlob);
-        verifiedRecitation={key:ref.key,reciter,source:'fetched'};
+        verifiedRecitation={key:ref.key,reciter,source:'fetched',verseTimeline};
         audioPlayer.src=ayahAudioUrl;audioPlayer.style.display='block';
         showStatus(fetchStatus,'✅ تم جلب النص والتلاوة لجميع الآيات المختارة.','ok');
         return true;
@@ -2410,8 +2450,11 @@
       c.restore();return true;
     }
 
-    function drawFrame(t, audioLevel = 0.2, activePhase = 'both', ayahProg = 1.0, insightProg = 1.0) {
+    function drawFrame(t, audioLevel = 0.2, activePhase = 'both', ayahProg = 1.0, insightProg = 1.0, verseTime = 0) {
       const only=recitationOnly();if(only)activePhase='ayah';
+      const page=only?recitationPage(verseTime):null;
+      const displayAyah=only?page.text:ayahText.value.trim();
+      if(only)ayahProg=page.progress;
       const W = 1080, H = 1920;
       const th = THEMES[currentTheme];
       const bgMotion = resolvedBackground();
@@ -2487,9 +2530,11 @@
       }
 
       const refLabel = getRefString();
-      const key=JSON.stringify([only,ayahText.value,only?'':insightText.value,ayahSizeSlider.value,insightSizeSlider.value,waveToggle.checked,document.fonts.status]);
+      const key=JSON.stringify([only,only?displayAyah:ayahText.value,only?'':insightText.value,ayahSizeSlider.value,insightSizeSlider.value,waveToggle.checked,document.fonts.status]);
       if(!fitVideoTextLayout.cache || fitVideoTextLayout.cache.key!==key) {
-        fitVideoTextLayout.cache={key,value:fitVideoTextLayout(ctx,ayahText.value.trim(),insightText.value.trim(),Number(ayahSizeSlider.value)||54,Number(insightSizeSlider.value)||40,waveToggle.checked,only)};
+        const layout=fitVideoTextLayout(ctx,displayAyah,insightText.value.trim(),Number(ayahSizeSlider.value)||54,Number(insightSizeSlider.value)||40,waveToggle.checked,only);
+        if(only){layout.cardY=164;layout.totalCardH=1372;}
+        fitVideoTextLayout.cache={key,value:layout};
       }
       const {cardX,cardW,centerX,innerMaxW,cardY,totalCardH,headerH,refH,dividerH,badgeH,padV,a,i}=fitVideoTextLayout.cache.value;
       const {size:ayahFontSize,fontStr:ayahFontStr,linesData:ayahLinesData,lineH:ayahLineH}=a;
@@ -2523,13 +2568,15 @@
       ctx.fillText(brandFooterInput.value.trim() || '۞  بَصِيرَةُ آيَة  ۞', centerX, curY + 28, innerMaxW);
       curY += headerH;
 
-      const animMode = textAnimSelect.value;
+      const animMode = only?'static':textAnimSelect.value;
+      if(only){const refTop=cardY+totalCardH-padV-108-(waveToggle.checked?70:0)-refH;curY+=Math.max(0,(refTop-curY-a.height)/2);}
       const isAyahActive = (activePhase === 'ayah' || activePhase === 'both');
       drawAnimatedArabicLines(
         ctx, ayahLinesData, centerX, curY, ayahLineH, ayahFontSize, ayahFontStr,
-        animMode, ayahProg, '#ffffff', '#fde047', isAyahActive
+        animMode, ayahProg, only?'#fde047':'#ffffff', '#fde047', isAyahActive
       );
       curY += ayahLinesData.lines.length * ayahLineH;
+      if(only)curY=cardY+totalCardH-padV-108-(waveToggle.checked?70:0)-refH;
 
       ctx.font = '700 30px "Cairo", sans-serif';
       ctx.fillStyle = '#cbd5e1';
@@ -2625,6 +2672,7 @@
       if(exportBusy||batchBusy||safetyError){if(safetyError)showStatus(renderStatus,'⚠️ '+safetyError,'err');return;}
       if (previewAnimId) { cancelAnimationFrame(previewAnimId); previewAnimId = null; testAnimBtn.textContent = '▶ معاينة سريعة'; }
 
+      const versePreview=recitationOnly(),previewSnapshot=versePreview?exportSnapshot():null;
       liveAudioPreviewBtn.textContent = '⏹ إيقاف الصوت';
       const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       await audioCtx.resume();
@@ -2642,7 +2690,8 @@
       }
 
       const revealMode = textAnimSelect.value === 'reveal';
-      const [aClock, iClock] = await Promise.all([buildRevealClock(audioCtx, aEl.src), buildRevealClock(audioCtx, iEl?.src)]);
+      const [aClock, iClock] = versePreview?[null,null]:await Promise.all([buildRevealClock(audioCtx, aEl.src), buildRevealClock(audioCtx, iEl?.src)]);
+      if(versePreview){try{if(exportSnapshot()!==previewSnapshot||contentSafetyError())throw Error('تغير المحتوى؛ أعد المعاينة.');if(!Number.isFinite(aEl.duration)||aEl.duration<=0)throw Error('تعذر قراءة مدة التلاوة.');checkVerseDuration(activeVerseTimeline(),aEl.duration);}catch(e){aEl.pause();await audioCtx.close();liveAudioPreviewBtn.textContent='🎧 معاينة مع الصوت';showStatus(renderStatus,'⚠️ '+e.message,'err');return;}}
       const silentDur = !recitationOnly() && revealMode && !iEl ? silentReadingDuration(insightText.value) : 0;
       let ayahEndedAt = null;
       const analyser = audioCtx.createAnalyser();
@@ -2686,7 +2735,8 @@
       };
       livePreviewStopFn = cleanup;
 
-      if (revealMode) drawFrame(0, 0, 'ayah', 0, 0);
+      if (revealMode||versePreview) drawFrame(0, 0, 'ayah', 0, 0);
+      if(versePreview)audioPlayer.pause();
       await aEl.play();
       const tStart = performance.now();
 
@@ -2701,6 +2751,12 @@
         for (let i = 0; i < freqData.length; i++) sum += freqData[i];
         const level = (sum / freqData.length) / 255;
 
+        if(versePreview){
+          if(exportSnapshot()!==previewSnapshot){cleanup();return;}
+          drawFrame(elapsed,level,'ayah',1,0,aEl.currentTime);
+          if(!aEl.ended)rafId=requestAnimationFrame(tick);else cleanup();
+          return;
+        }
         const aDur = aEl.duration || 10;
         const iDur = iEl ? (iEl.duration || 6) : 0;
 
@@ -2757,6 +2813,9 @@
       rafId = requestAnimationFrame(tick);
     });
 
+    ['play','timeupdate','seeked','ended'].forEach(event=>audioPlayer.addEventListener(event,()=>{
+      if(recitationOnly()&&!exportBusy&&!livePreviewStopFn&&!previewAnimId)drawFrame(audioPlayer.currentTime,.25,'ayah',1,0,audioPlayer.currentTime);
+    }));
     function loadVerifiedMedia(media,url,label){
       return new Promise((resolve,reject)=>{
         const finish=error=>{clearTimeout(timer);media.onloadedmetadata=null;media.onerror=null;error?reject(error):resolve();};
@@ -2814,10 +2873,13 @@
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         await audioCtx.resume();
 
-        if(recOnly&&archiveItem.a2-archiveItem.a1+1>7){
+        if(recOnly){
           await document.fonts.ready;
-          const layout=fitVideoTextLayout(ctx,ayahText.value.trim(),'',Number(ayahSizeSlider.value)||54,Number(insightSizeSlider.value)||40,waveToggle.checked,true);
-          if(layout.a.size<36||layout.totalCardH>1372||layout.a.widest>layout.innerMaxW)throw Error('النص طويل على مساحة العرض الحالية؛ اختر نطاقًا أقصر أو استخدم الدمج. لم تُقص أي آية.');
+          const pages=activeVerseTimeline()?.rows.map(row=>row.text)||[ayahText.value.trim()];
+          for(const text of pages){
+            const layout=fitVideoTextLayout(ctx,text,'',Number(ayahSizeSlider.value)||54,Number(insightSizeSlider.value)||40,waveToggle.checked,true);
+            if(layout.a.size<36||layout.totalCardH>1372||layout.a.widest>layout.innerMaxW)throw Error('إحدى الآيات طويلة على مساحة العرض الحالية؛ أوقف التصدير حفاظًا على وضوح النص. لم تُقص أي آية.');
+          }
         }
         const selectedBackground = resolvedBackground();
         if (!customBgVideo && !customBgImg && Object.prototype.hasOwnProperty.call(PHOTO_SCENES,selectedBackground)) {
@@ -2827,6 +2889,7 @@
         ayahAudio.crossOrigin = 'anonymous';
         await loadVerifiedMedia(ayahAudio,ayahAudioUrl,'التلاوة');
         const ayahDur = ayahAudio.duration;
+        if(recOnly)checkVerseDuration(activeVerseTimeline(),ayahDur);
         ayahAudio.onerror=()=>{playbackError=Error('انقطع صوت التلاوة أثناء التصدير.');};
 
         insightAudio = null;
@@ -2839,7 +2902,7 @@
         }
 
         const revealMode = textAnimSelect.value === 'reveal';
-        const [aClock, iClock] = await Promise.all([buildRevealClock(audioCtx, ayahAudio.src), buildRevealClock(audioCtx, insightAudio?.src)]);
+        const [aClock, iClock] = recOnly?[null,null]:await Promise.all([buildRevealClock(audioCtx, ayahAudio.src), buildRevealClock(audioCtx, insightAudio?.src)]);
         const silentDur = !recOnly && revealMode && !insightAudio ? silentReadingDuration(insightText.value) : 0;
         let ayahEndedAt = null;
         const pauseBetween = insightAudio ? (Number(pauseGapSlider.value) || 0.6) : 0;
@@ -2889,7 +2952,7 @@
         recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
         const recordingDone = new Promise(resolve => { recorder.onstop = resolve; recorder.onerror=e=>{playbackError=e.error||Error('تعذر تسجيل الفيديو');resolve();}; });
 
-        if (revealMode) drawFrame(0, 0, 'ayah', 0, 0);
+        if (revealMode||recOnly) drawFrame(0, 0, 'ayah', 0, 0);
         if(document.hidden)throw Error('افتح التطبيق وأبقِ الصفحة ظاهرة أثناء إنتاج الفيديو.');
         document.addEventListener('visibilitychange',recordingVisibilityChanged);
         window.addEventListener('pagehide',interruptRecording);
@@ -2970,7 +3033,7 @@
             iProg = 1.0;
           }
 
-          drawFrame(elapsed, avgLevel, phase, aProg, iProg);
+          drawFrame(elapsed, avgLevel, phase, aProg, iProg,recOnly?ayahAudio.currentTime:0);
 
           const pct = Math.min(100, Math.round((elapsed / totalDuration) * 100));
           progressFill.style.width = pct + '%';
