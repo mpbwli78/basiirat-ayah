@@ -262,7 +262,7 @@
       </div>
       <div style="display:flex; align-items:center; gap:6px;">
         <button type="button" id="installPwaBtn" class="btn btn-gold" style="display:none; width:auto; padding:5px 10px; font-size:11.5px;">📲 تثبيت</button>
-        <span class="badge">v4.0 · AI-03</span>
+        <span class="badge">v4.0 · AI-03-BATCH</span>
       </div>
     </header>
 
@@ -417,6 +417,20 @@
         <button type="button" class="btn btn-gold" id="ai03Approve">اعتماد هذه الحلقة فقط</button>
         <small style="display:block;color:var(--muted)">مطابقة الاقتباس ليست تحققًا من صحة الاستنباط؛ عند الشك ارفض المسودة أو ارجع إلى أهل العلم. الاعتماد محلي لهذا الجهاز، ولا يُستورد من النسخ الاحتياطية.</small>
         <div id="ai03Status" role="status" aria-live="polite" class="status"></div>
+      </details>
+      <!-- AI-03-BATCH: optional group review; individual controls remain independent. -->
+      <details id="ai03BatchPanel" style="margin:10px 0;padding:10px;border:1px solid var(--border);border-radius:12px">
+        <summary style="cursor:pointer;color:var(--gold);font-weight:700">المراجعة والاعتماد الجماعي للبصائر</summary>
+        <p>جهّز مسودات 7 حلقات (حتى 10) بالطريقة الموجودة أعلاه، ثم احفظ قائمة المهام وحدد الحلقات المطلوبة. يجلب هذا المسار النص القرآني فقط، دون تحميل التلاوة أو تغيير الحلقة المفتوحة.</p>
+        <button type="button" class="btn btn-outline" id="ai03BatchPrepare">إعداد طلب المراجعة للدفعة المحددة</button>
+        <textarea id="ai03BatchPrompt" rows="5" readonly placeholder="طلب المراجعة الجماعي"></textarea>
+        <button type="button" class="btn btn-outline" id="ai03BatchCopy">نسخ طلب المراجعة الجماعي</button>
+        <label for="ai03BatchResponse">نتائج المراجعة المستقلة (JSON؛ استخدم زر نسخ الكود في ChatGPT)</label>
+        <textarea id="ai03BatchResponse" rows="4" placeholder="الصق مصفوفة النتائج"></textarea>
+        <button type="button" class="btn btn-outline" id="ai03BatchAccept">استقبال نتائج المراجعة</button>
+        <div id="ai03BatchStatus" class="status" role="status" aria-live="polite"></div>
+        <div id="ai03BatchReviewList"></div>
+        <small style="display:block;color:var(--muted)">افتح كل حلقة واقرأ الآيات والتفسير والمستند والعنوان والبصيرة ونتيجة المراجعة، ثم اعتمدها شخصيًا. لا يوجد اعتماد شامل. عند الفشل استبعد الحلقة من التحديد أو صححها وراجعها. بعد الاعتماد استخدم زر الإنتاج الجماعي الموجود في مهام اليوم. لا يتم إنتاج شيء أو نشره من هذه الشاشة.</small>
       </details>
 
       <div style="background:#080e1c; border:1px solid rgba(234,179,8,0.25); border-radius:14px; padding:11px; margin-top:4px;">
@@ -1191,9 +1205,15 @@
         seen.add(key);items.push(item);
       }
       if(!items.length){alert('أدخل قائمة البصائر أولاً.');return;}
+      if(ai03BatchStaged){
+        const keys=new Set(items.map(batchRowKey));
+        const unfinished=getBatchItems().filter(x=>x.state!=='exported'&&!keys.has(batchRowKey(x)));
+        if(unfinished.length&&!confirm('تنبيه: حفظ هذه الدفعة سيستبدل '+unfinished.length+' من المهام السابقة غير المنجزة. الأرشيف لا يتغير. هل تريد استبدال القائمة صراحة؟'))return;
+      }
       try{migrateBatchArchive(readStoredBatch());}catch(e){showStatus(renderStatus,'⚠️ تعذر حفظ الأرشيف؛ لم تُستبدل القائمة.','err');return;}
       const updated=reconcileBatchArchive(preserveBatchProgress(items,getBatchItems()));
       if(!saveBatchItems(updated))return;
+      ai03BatchStaged=false;ai03BatchReset();
       renderBatchQueue(updated);
       const first=updated.find(i=>i.state==='pending');
       if(first)applyBatchItem(first);
@@ -1651,6 +1671,24 @@
       if(!exportBusy&&!batchBusy){stopContentPreview();if(rawInsightBlob&&voiceEpisode!==episodeKey())showStatus(recStatus,'⚠️ التسجيل السابق لا يطابق نص البصيرة الحالي؛ أعد التسجيل أو احذفه.','err');}
     });
 
+    // The same validated Quran text path is used by individual production and group review.
+    async function fetchVerifiedQuranText(ref,signal){
+      const {s:sNum,a1,a2}=ref;
+        const texts=[];
+        for(let a=a1;a<=a2;a++){
+          const res=await fetch('https://api.alquran.cloud/v1/ayah/'+sNum+':'+a+'/quran-uthmani',{signal:signal});
+          if(!res.ok)throw Error('تعذر جلب النص القرآني');
+          const data=(await res.json()).data;
+          if(!data||Number(data.surah?.number)!==sNum||Number(data.numberInSurah)!==a||typeof data.text!=='string'||!data.text.trim())throw Error('استجابة النص ناقصة أو لا تطابق مرجع الآية');
+          let txt=data.text.trim();
+          if(sNum!==1&&sNum!==9&&a===1)txt=txt.replace(/^بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ\s*/,'');
+          if(!txt.trim())throw Error('نص الآية فارغ');
+          texts.push(txt);
+        }
+      if(signal?.aborted)throw Error('أُلغي جلب النص القرآني');
+      return '﴿'+texts.join(' ۝ ')+'﴾';
+    }
+
     async function fetchAyahAndAudio() {
       if(exportBusy)return false;
       try{tafsirReferencePanel?.sync();}catch(e){}
@@ -1666,19 +1704,9 @@
       directMp3Link.href=firstUrl;audioFallbackBox.style.display='grid';
       showStatus(fetchStatus,'⏳ جاري جلب نصوص الآيات والتلاوة الصوتية...','');
       try{
-        const texts=[];
-        for(let a=a1;a<=a2;a++){
-          const res=await fetch('https://api.alquran.cloud/v1/ayah/'+sNum+':'+a+'/quran-uthmani',{signal:controller.signal});
-          if(!res.ok)throw Error('تعذر جلب النص القرآني');
-          const data=(await res.json()).data;
-          if(!data||Number(data.surah?.number)!==sNum||Number(data.numberInSurah)!==a||typeof data.text!=='string'||!data.text.trim())throw Error('استجابة النص ناقصة أو لا تطابق مرجع الآية');
-          let txt=data.text.trim();
-          if(sNum!==1&&sNum!==9&&a===1)txt=txt.replace(/^بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ\s*/,'');
-          if(!txt.trim())throw Error('نص الآية فارغ');
-          texts.push(txt);
-        }
+        const verifiedAyah=await fetchVerifiedQuranText(ref,controller.signal);
         if(!current())return false;
-        ayahText.value='﴿'+texts.join(' ۝ ')+'﴾';
+        ayahText.value=verifiedAyah;
         verifiedText={key:ref.key,text:ayahText.value,source:'fetched'};
         const blobs=[];
         for(let a=a1;a<=a2;a++){
@@ -3308,10 +3336,10 @@
         if(drafts.length===1){const previous=ai03Current();if(previous)delete approved[ai03Key(previous)];}
         for(const d of drafts){const k=ai03Key(d);saved[k]=d;delete approved[k];}
         ai03Write('approved',approved);ai03Write('drafts',saved);
-        ai03ResetReview();
+        ai03ResetReview();ai03BatchReset();
         if(drafts.length===1){currentTitleHook=drafts[0].hook;insightText.value=drafts[0].ins;insightText.dispatchEvent(new Event('input'));drawFrame(0,.25,'both',1,1);updateSEO();}
-        else{batchInput.value=drafts.map(d=>[d.s,d.a1,d.a2,d.hook,d.ins].join('|')).join('\n');batchImportBox.style.display='block';backupBox.style.display='none';}
-        ai03Status('المستندات مطابقة نصيًا. المسودات غير معتمدة. '+(drafts.length>1?'احفظ القائمة ثم افتح كل حلقة للمراجعة.':'ابدأ المراجعة الثانية.'),'ok');
+        else{ai03BatchStaged=true;batchInput.value=drafts.map(d=>[d.s,d.a1,d.a2,d.hook,d.ins].join('|')).join('\n');batchImportBox.style.display='block';backupBox.style.display='none';}
+        ai03Status('المستندات مطابقة نصيًا. المسودات غير معتمدة. '+(drafts.length>1?'احفظ القائمة ثم استخدم المراجعة الجماعية، أو افتح كل حلقة للمراجعة الفردية.':'ابدأ المراجعة الثانية.'),'ok');
       }catch(e){ai03Status('رُفضت المسودة: '+e.message,'err');}
       finally{ai03Busy=false;}
     }
@@ -3367,6 +3395,162 @@
     for(const el of [ayahText,insightText])el.addEventListener('beforeinput',ai03RevokeCurrent);
     for(const el of [surahSelect,ayahFrom,ayahTo,ayahText,insightText])el.addEventListener('input',ai03ResetReview);
     $('ai03Ranges').addEventListener('input',()=>{ai03Expected=null;$('ai03Prompt').value='';});
+
+    // AI-03-BATCH: a transient session over the existing selected saved batch.
+    // No approval is accepted from the AI; only the explicit per-row human action
+    // writes to the original approval ledger with the exact fetched Quran snapshot.
+    var ai03BatchSession=null, ai03BatchStaged=false;
+    function ai03BatchStatus(message,kind=''){showStatus($('ai03BatchStatus'),message,kind);}
+    function ai03BatchReset(){
+      ai03BatchSession=null;
+      $('ai03BatchPrompt').value='';$('ai03BatchResponse').value='';
+      $('ai03BatchReviewList').replaceChildren();ai03BatchStatus('');
+    }
+    function ai03BatchItems(){return getBatchItems().filter(x=>x.selected&&x.state!=='exported'&&x.state!=='running');}
+    function ai03BatchSignature(){return JSON.stringify(ai03BatchItems().map(ai03Key));}
+    function ai03BatchUnavailable(){return batchBusy||exportBusy||xImageBusy||fetchBusy||isRecording||voiceBusy;}
+    function ai03BatchAssertFresh(entry){
+      if(!ai03BatchItems().some(x=>ai03Key(x)===entry.key))throw Error('الحلقة لم تعد ضمن المهام المحددة؛ أعد تجهيز المراجعة.');
+      const saved=ai03Read('drafts')[entry.key];
+      if(JSON.stringify(saved)!==JSON.stringify(entry.draft)||ai03Key(saved)!==entry.key)throw Error('تغيرت مسودة الحلقة؛ أعد المراجعة.');
+      const source=tafsirReferencePanel.peekVerified(entry.ref);
+      ai03CheckDraft(saved,source);
+      if(JSON.stringify(source)!==JSON.stringify(entry.source))throw Error('تغير مرجع التفسير؛ أعد المراجعة.');
+    }
+    async function ai03BatchText(ref){
+      const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),45000);
+      try{return await fetchVerifiedQuranText(ref,ctl.signal);}
+      finally{clearTimeout(timer);}
+    }
+    async function ai03BatchToken(payload,nonce){
+      if(!globalThis.crypto?.subtle)throw Error('تعذر التحقق الرقمي في هذا المتصفح.');
+      const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([nonce,payload])));
+      return Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('');
+    }
+    function ai03BatchRender(){
+      const target=$('ai03BatchReviewList');target.replaceChildren();
+      const session=ai03BatchSession;if(!session)return;
+      const labels={blocked:'متعذرة — غير معتمدة',awaiting:'بانتظار المراجعة الثانية',pass:'اجتازت المراجعة الثانية — بانتظار اعتمادك',fail:'مرفوضة في المراجعة الثانية',approved:'معتمدة',already:'سبق اعتماد هذه النسخة'};
+      for(const entry of session.entries){
+        const details=document.createElement('details');details.style.cssText='margin:8px 0;padding:8px;border:1px solid var(--border);border-radius:10px';
+        const head=document.createElement('summary');
+        head.textContent='سورة '+(SURAHS[entry.item.s-1]?.[0]||'؟')+' — '+entry.item.a1+'–'+entry.item.a2+' — '+labels[entry.state];
+        details.append(head);
+        const body=document.createElement('div');body.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;';
+        body.textContent='العنوان: '+entry.item.hook+'\nالبصيرة: '+entry.item.ins;
+        if(entry.ayah)body.textContent+='\n\nالنص القرآني:\n'+entry.ayah;
+        if(entry.source)body.textContent+='\n\nالتفسير الكامل:\n'+entry.source.rows.map(r=>r.a+': '+r.translation).join('\n\n');
+        if(entry.draft)body.textContent+='\n\nالمستندات:\n'+entry.draft.evidence.map(e=>e.verse+': '+e.quote).join('\n');
+        if(entry.reason)body.textContent+='\n\nنتيجة المراجعة / الملاحظة:\n'+entry.reason;
+        details.append(body);
+        if(entry.state==='pass'){
+          const button=document.createElement('button');button.type='button';button.className='btn btn-gold';
+          button.textContent='قرأت النص والتفسير والمستندات وأعتمد هذه الحلقة فقط';
+          button.addEventListener('click',()=>ai03BatchApprove(session,entry));details.append(button);
+          const note=document.createElement('small');note.textContent='لا تعتمد عند الشك أو نقص السياق. PASS ليس ضمانًا لصحة المعنى.';details.append(note);
+        }
+        target.append(details);
+      }
+    }
+    function ai03BatchSummary(){
+      const es=ai03BatchSession?.entries||[];
+      const count=state=>es.filter(e=>e.state===state).length;
+      return 'الحلقات: '+es.length+' | معتمدة: '+(count('approved')+count('already'))+' | تنتظر اعتمادك: '+count('pass')+' | مرفوضة/متعذرة: '+(count('fail')+count('blocked'))+' | تنتظر المراجعة: '+count('awaiting');
+    }
+    async function ai03BatchPrepare(){
+      if(ai03Busy||ai03BatchUnavailable())return;
+      ai03Busy=true;ai03BatchReset();
+      try{
+        const items=ai03BatchItems(),signature=ai03BatchSignature();
+        if(!items.length||items.length>10)throw Error('حدد من حلقة واحدة إلى 10 حلقات من قائمة المهام المحفوظة.');
+        if(new Set(items.map(ai03Key)).size!==items.length)throw Error('تكرار في المهام المحددة.');
+        const refs=items.map(i=>ai03Ref(i.s,i.a1,i.a2));
+        if(new Set(refs.map(r=>r.key)).size!==refs.length)throw Error('توجد حلقات متعددة للنطاق نفسه؛ حدد نسخة واحدة من كل نطاق.');
+        const nonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+        const saved=ai03Read('drafts'),entries=[];
+        for(let i=0;i<items.length;i++){
+          const item=items[i],ref=refs[i],key=ai03Key(item);
+          ai03BatchStatus('جلب النص والتفسير للحلقة '+(i+1)+' من '+items.length+' دون تلاوة...');
+          const entry={item,ref,key,state:'blocked'};entries.push(entry);
+          try{
+            if(ai03BatchUnavailable()||signature!==ai03BatchSignature())throw Error('تغيرت المهام أثناء التجهيز.');
+            const draft=saved[key];
+            if(!draft||ai03Key(draft)!==key)throw Error('لا توجد مسودة موثقة مطابقة لهذه الحلقة.');
+            const source=await tafsirReferencePanel.verified(ref);
+            ai03CheckDraft(draft,source);
+            const ayah=await ai03BatchText(ref);
+            if(!ayah)throw Error('لم يُجلب النص القرآني.');
+            Object.assign(entry,{draft,source,ayah});
+            ai03BatchAssertFresh(entry);
+            if(!ai03ApprovalError({...item,ayah})){entry.state='already';continue;}
+            const payload={reference:ref.key,ayah,hook:draft.hook,ins:draft.ins,evidence:draft.evidence,tafsir:source.rows.map(r=>({verse:r.a,text:r.translation})),revision:source.revision};
+            entry.id=ref.key+':'+await ai03BatchToken(payload,nonce);
+            entry.payload=payload;entry.state='awaiting';
+          }catch(e){entry.reason=e.message;}
+        }
+        if(ai03BatchUnavailable()||signature!==ai03BatchSignature())throw Error('تغيرت المهام أثناء التجهيز؛ أعد المحاولة.');
+        const pending=entries.filter(e=>e.state==='awaiting');
+        ai03BatchSession={signature,entries,accepted:false};
+        if(pending.length){
+          $('ai03BatchPrompt').value='راجع هذه المسودات في محادثة مستقلة. '+ai03Policy()+'\nعامل كل حلقة على حدة؛ قارن كل دعوى والعنوان بالتفسير الكامل، واحفظ السياق والقيود. إذا وجدت تجاوزًا أو احتمالًا أو نقصًا فأعد FAIL لتلك الحلقة مع السبب. لا تسمح لنجاح حلقة بالتأثير في الأخرى. PASS ليس ضمانًا ولا اعتمادًا. أعد مصفوفة JSON داخل كتلة كود JSON واحدة قابلة للنسخ؛ عنصر واحد لكل id دون تغيير المعرف أو تكراره أو إسقاط أي حلقة. لكل عنصر الحقول الثلاثة فقط: {"id":"المعرف المنسوخ حرفيًا","verdict":"PASS أو FAIL","reason":"سبب الحكم"}. لا تكتب الآيات أو البصائر أو التفسير في النتيجة ولا تعدلها.\n'+JSON.stringify(pending.map(e=>({id:e.id,...e.payload})),null,2);
+        }
+        ai03BatchRender();ai03BatchStatus(ai03BatchSummary()+(pending.length?' — انسخ الطلب إلى محادثة مستقلة.':' — لا توجد مسودات جديدة صالحة للمراجعة.'),pending.length?'ok':'');
+      }catch(e){ai03BatchReset();ai03BatchStatus('تعذر تجهيز المراجعة الجماعية: '+e.message,'err');}
+      finally{ai03Busy=false;}
+    }
+    function ai03BatchValidateResults(input,entries){
+      const rows=JSON.parse(input),expected=new Map(entries.map(e=>[e.id,e]));
+      if(!Array.isArray(rows)||rows.length!==expected.size)throw Error('عدد نتائج المراجعة لا يطابق عدد الحلقات المطلوبة.');
+      const result=new Map();
+      for(const v of rows){
+        if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).length!==3||!Object.hasOwn(v,'id')||!Object.hasOwn(v,'verdict')||!Object.hasOwn(v,'reason')||!expected.has(v.id)||result.has(v.id))throw Error('نتيجة مكررة أو معرف غير مطابق أو حقول غير صالحة.');
+        if(!['PASS','FAIL'].includes(v.verdict)||typeof v.reason!=='string'||!v.reason.trim()||v.reason.length>3000)throw Error('نتيجة غير صالحة؛ يلزم PASS أو FAIL مع سبب.');
+        result.set(v.id,{verdict:v.verdict,reason:v.reason.trim()});
+      }
+      return result;
+    }
+    function ai03BatchAccept(){
+      if(ai03Busy||ai03BatchUnavailable())return;
+      try{
+        const session=ai03BatchSession;
+        if(!session||session.accepted||session.signature!==ai03BatchSignature())throw Error('لا يوجد طلب مراجعة صالح غير مستلم؛ أعد التجهيز عند تغيير المهام.');
+        const pending=session.entries.filter(e=>e.state==='awaiting');
+        if(!pending.length)throw Error('لا توجد نتائج مطلوبة.');
+        const results=ai03BatchValidateResults($('ai03BatchResponse').value,pending);
+        for(const entry of pending)ai03BatchAssertFresh(entry);
+        // A new result never inherits a previous approval, even if an individual
+        // review was performed while the group request was outstanding.
+        const approved=ai03Read('approved');let changed=false;
+        for(const entry of pending)if(Object.hasOwn(approved,entry.key)){delete approved[entry.key];changed=true;}
+        if(changed)ai03Write('approved',approved);
+        for(const entry of pending){
+          const v=results.get(entry.id);
+          entry.state=v.verdict==='PASS'?'pass':'fail';entry.reason=v.reason;
+        }
+        session.accepted=true;ai03BatchRender();ai03BatchStatus(ai03BatchSummary()+' — راجع واعتمد كل حلقة على حدة.','ok');
+      }catch(e){ai03BatchStatus('رُفضت نتائج المراجعة الجماعية: '+e.message,'err');}
+    }
+    function ai03BatchApprove(session,entry){
+      if(ai03Busy||ai03BatchUnavailable())return;
+      try{
+        if(session!==ai03BatchSession||!session.accepted||!session.entries.includes(entry)||entry.state!=='pass'||session.signature!==ai03BatchSignature())throw Error('نتيجة المراجعة لا تطابق الدفعة الحالية.');
+        ai03BatchAssertFresh(entry);
+        if(!entry.ayah||!entry.reason)throw Error('بيانات المراجعة ناقصة.');
+        if(!confirm('هل قرأت النص القرآني والتفسير الكامل والمستندات، وتحققت من معنى العنوان والبصيرة لهذه الحلقة وحدها؟ لا يعني الاعتماد النشر.'))return;
+        const rows=ai03Read('approved');
+        rows[entry.key]={key:entry.key,revision:entry.draft.revision,review:'PASS',human:true,evidence:JSON.stringify(entry.draft.evidence),ayah:entry.ayah,reason:entry.reason,at:new Date().toISOString()};
+        ai03Write('approved',rows);entry.state='approved';
+        ai03BatchRender();ai03BatchStatus(ai03BatchSummary(),'ok');
+      }catch(e){ai03BatchStatus('لم تُعتمد الحلقة: '+e.message,'err');}
+    }
+    $('ai03BatchPrepare').addEventListener('click',ai03BatchPrepare);
+    $('ai03BatchAccept').addEventListener('click',ai03BatchAccept);
+    $('ai03BatchCopy').addEventListener('click',async()=>{
+      try{
+        if(!$('ai03BatchPrompt').value)throw Error('لا يوجد طلب.');
+        await navigator.clipboard.writeText($('ai03BatchPrompt').value);ai03BatchStatus('تم نسخ طلب المراجعة الجماعي.','ok');
+      }catch(e){ai03BatchStatus('انسخ نص الطلب يدويًا من الصندوق.','err');}
+    });
 
   </script>
 </body>
