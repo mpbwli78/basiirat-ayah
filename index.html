@@ -403,13 +403,14 @@
         <p>الذكاء الاصطناعي محرر وليس مفسرًا. يُراجع المعنى بشريًا قبل إنتاج أي محتوى جديد.</p>
         <label for="ai03Ranges">نطاقات الدفعة (اختياري؛ كل سطر: سورة|من|إلى، حتى 10 نطاقات متسلسلة)</label>
         <textarea id="ai03Ranges" rows="2" placeholder="1|1|7"></textarea>
-        <button type="button" class="btn btn-outline" id="ai03Prepare">إعداد طلب الصياغة من المرجع الموثق</button>
+        <button type="button" class="btn btn-outline" id="ai03Prepare">إعداد ونسخ طلب الصياغة</button>
         <textarea id="ai03Prompt" rows="5" readonly placeholder="طلب قابل للنسخ؛ الصقه في ChatGPT"></textarea>
         <button type="button" class="btn btn-outline" id="ai03Copy">نسخ الطلب المعروض</button>
         <label for="ai03Response">نتيجة الصياغة (JSON فقط كما في الطلب)</label>
         <textarea id="ai03Response" rows="4" placeholder="الصق نتيجة الصياغة هنا"></textarea>
         <button type="button" class="btn btn-outline" id="ai03Import">استقبال مسودة البصائر والتحقق من المستندات</button>
-        <button type="button" class="btn btn-outline" id="ai03Review">عرض مستند الحلقة الحالية وإعداد طلب مراجعة ثانية</button>
+        <button type="button" class="btn btn-outline" id="ai03SaveAndReview" style="display:none">حفظ الدفعة وتجهيز المراجعة الجماعية</button>
+        <button type="button" class="btn btn-outline" id="ai03Review">عرض المستند وإعداد ونسخ طلب المراجعة الثانية</button>
         <pre id="ai03Evidence" style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit"></pre>
         <label for="ai03Verdict">نتيجة المراجعة الثانية (JSON من محادثة مستقلة)</label>
         <textarea id="ai03Verdict" rows="3"></textarea>
@@ -422,7 +423,7 @@
       <details id="ai03BatchPanel" style="margin:10px 0;padding:10px;border:1px solid var(--border);border-radius:12px">
         <summary style="cursor:pointer;color:var(--gold);font-weight:700">المراجعة والاعتماد الجماعي للبصائر</summary>
         <p>جهّز مسودات 7 حلقات (حتى 10) بالطريقة الموجودة أعلاه، ثم احفظ قائمة المهام وحدد الحلقات المطلوبة. يجلب هذا المسار النص القرآني فقط، دون تحميل التلاوة أو تغيير الحلقة المفتوحة.</p>
-        <button type="button" class="btn btn-outline" id="ai03BatchPrepare">إعداد طلب المراجعة للدفعة المحددة</button>
+        <button type="button" class="btn btn-outline" id="ai03BatchPrepare">إعداد ونسخ طلب المراجعة للدفعة المحددة</button>
         <textarea id="ai03BatchPrompt" rows="5" readonly placeholder="طلب المراجعة الجماعي"></textarea>
         <button type="button" class="btn btn-outline" id="ai03BatchCopy">نسخ طلب المراجعة الجماعي</button>
         <label for="ai03BatchResponse">نتائج المراجعة المستقلة (JSON؛ استخدم زر نسخ الكود في ChatGPT)</label>
@@ -1192,8 +1193,8 @@
       return await fetchAyahAndAudio();
     }
 
-    parseBatchBtn.addEventListener('click',()=>{
-      if(batchBusy||exportBusy||fetchBusy)return;
+    parseBatchBtn.addEventListener('click',async()=>{
+      if(batchBusy||exportBusy||fetchBusy||ai03Busy)return;
       const lines=batchInput.value.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
       const items=[],seen=new Set();
       for(let i=0;i<lines.length;i++){
@@ -1213,8 +1214,16 @@
       try{migrateBatchArchive(readStoredBatch());}catch(e){showStatus(renderStatus,'⚠️ تعذر حفظ الأرشيف؛ لم تُستبدل القائمة.','err');return;}
       const updated=reconcileBatchArchive(preserveBatchProgress(items,getBatchItems()));
       if(!saveBatchItems(updated))return;
+      const reviewStaged=ai03BatchStaged;
       ai03BatchStaged=false;ai03BatchReset();
+      $('ai03SaveAndReview').style.display='none';
       renderBatchQueue(updated);
+      if(reviewStaged){
+        $('ai03BatchPanel').open=true;
+        $('ai03BatchPanel').scrollIntoView({block:'start'});
+        await ai03BatchPrepare();
+        return;
+      }
       const first=updated.find(i=>i.state==='pending');
       if(first)applyBatchItem(first);
     });
@@ -3310,8 +3319,21 @@
     function ai03ResetReview(){
       ai03ReviewSnapshot=null;$('ai03Human').checked=false;$('ai03Verdict').value='';$('ai03Evidence').textContent='';
     }
+    async function ai03TryCopy(field,status,message){
+      const prompt=$(field).value;
+      if(!prompt)return;
+      try{
+        await navigator.clipboard.writeText(prompt);
+        if($(field).value===prompt)status(message,'ok');
+      }catch(e){
+        if($(field).value===prompt)status('الطلب جاهز؛ تعذر النسخ التلقائي. اضغط زر النسخ الموجود أو انسخه يدويًا.','ok');
+      }
+    }
+    function ai03ReviewCriteria(){
+      return 'البصيرة موجزة وليست تفسيرًا شاملًا؛ لا ترفض لمجرد عدم تناول جميع معاني الآيات، ما دام المعنى المختار والعنوان مستندين حرفيًا ولا يخل الاختصار بالسياق أو القيود أو السبب أو الشرط المتصل بذلك المعنى. إذا وجدت تجاوزًا أو معنى غير مسند أو احتمال تحريف أو نقصًا مؤثرًا في صحة المعنى المختار فارجع FAIL مع السبب. عند الشك ارفض. لا تضف أو تعدل المحتوى.';
+    }
     function ai03Policy(){
-      return 'أنت محرر لبصيرة آية ولست مفسرًا. استخدم فقط نص التفسير الموثق المقدم. لا تضف حكمًا أو حديثًا أو قصة أو سبب نزول أو وعدًا أو تعميمًا أو إسقاطًا خارج النص. لا تكتب أو تعدل نص القرآن. حافظ على السياق والقيود، وصغ بصيرة موجزة وعنوانًا صادقًا. لكل معنى والعنوان مستند حرفي من تفسير الآيات نفسها مع رقم الآية. إذا لم تستطع الالتزام ارفض، ولا تخترع شيئًا. لا تغيّر أرقام السور والآيات ولا تضف حقولًا أخرى.';
+      return 'أنت محرر لبصيرة آية ولست مفسرًا. استخدم فقط نص التفسير الموثق المقدم. لا تضف حكمًا أو حديثًا أو قصة أو سبب نزول أو وعدًا أو تعميمًا أو إسقاطًا خارج النص. لا تكتب أو تعدل نص القرآن. حافظ على السياق والقيود، وصغ بصيرة موجزة وعنوانًا صادقًا؛ يجوز اختيار معنى من النطاق دون استيعاب جميع معانيه، مع حفظ السياق والقيود المرتبطة بالمعنى المختار. لكل معنى والعنوان مستند حرفي من تفسير الآيات نفسها مع رقم الآية. إذا لم تستطع الالتزام ارفض، ولا تخترع شيئًا. لا تغيّر أرقام السور والآيات ولا تضف حقولًا أخرى.';
     }
     function ai03Ranges(){
       const raw=$('ai03Ranges').value.trim();
@@ -3338,7 +3360,7 @@
         if(JSON.stringify(refs)!==JSON.stringify(ai03Ranges()))throw Error('تغيرت النطاقات؛ أعد إعداد الطلب.');
         ai03Expected=refs.map(r=>r.key);
         $('ai03Prompt').value=ai03Policy()+'\nأعد مصفوفة JSON فقط بنفس ترتيب النطاقات. لكل عنصر: {"s":رقم,"a1":رقم,"a2":رقم,"hook":"العنوان","ins":"البصيرة","evidence":[{"verse":رقم,"quote":"اقتباس حرفي متصل"}]}. لا تستخدم | أو أسطرًا داخل الحقول. إذا تعذرت صياغة أي عنصر أعد {"error":"سبب الرفض"} بدل المصفوفة. النص القرآني إن لم يكن مرفقًا سيجلبه التطبيق بنفسه؛ لا تستحضره من ذاكرتك.\nالمصدر: المختصر — مركز تفسير، نسخة البيانات 79cb1cf.\n'+JSON.stringify(data,null,2);
-        ai03Status('الطلب جاهز؛ انسخه إلى ChatGPT. لم يُعتمد أي محتوى.','ok');
+        await ai03TryCopy('ai03Prompt',ai03Status,'تم نسخ طلب الصياغة؛ الصقه في ChatGPT. لم يُعتمد أي محتوى.');
       }catch(e){$('ai03Prompt').value='';ai03Status('تعذر إعداد الطلب: '+e.message,'err');}
       finally{ai03Busy=false;}
     }
@@ -3364,8 +3386,8 @@
         ai03Write('approved',approved);ai03Write('drafts',saved);
         ai03ResetReview();ai03BatchReset();
         if(drafts.length===1){currentTitleHook=drafts[0].hook;insightText.value=drafts[0].ins;insightText.dispatchEvent(new Event('input'));drawFrame(0,.25,'both',1,1);updateSEO();}
-        else{ai03BatchStaged=true;batchInput.value=drafts.map(d=>[d.s,d.a1,d.a2,d.hook,d.ins].join('|')).join('\n');batchImportBox.style.display='block';backupBox.style.display='none';}
-        ai03Status('المستندات مطابقة نصيًا. المسودات غير معتمدة. '+(drafts.length>1?'احفظ القائمة ثم استخدم المراجعة الجماعية، أو افتح كل حلقة للمراجعة الفردية.':'ابدأ المراجعة الثانية.'),'ok');
+        else{ai03BatchStaged=true;batchInput.value=drafts.map(d=>[d.s,d.a1,d.a2,d.hook,d.ins].join('|')).join('\n');batchImportBox.style.display='block';backupBox.style.display='none';$('ai03SaveAndReview').style.display='block';}
+        ai03Status('المستندات مطابقة نصيًا. المسودات غير معتمدة. '+(drafts.length>1?'اضغط حفظ الدفعة وتجهيز المراجعة الجماعية، أو احفظ القائمة وافتح كل حلقة للمراجعة الفردية.':'ابدأ المراجعة الثانية.'),'ok');
       }catch(e){ai03Status('رُفضت المسودة: '+e.message,'err');}
       finally{ai03Busy=false;}
     }
@@ -3382,8 +3404,8 @@
         const review={reference:ref.key,ayah:item.ayah,hook:item.hook,ins:item.ins,evidence:draft.evidence};
         ai03ReviewSnapshot={item,key,draft,review};
         $('ai03Evidence').textContent='التفسير الكامل:\n'+source.rows.map(r=>r.a+': '+r.translation).join('\n\n')+'\n\nالعنوان: '+item.hook+'\nالبصيرة: '+item.ins+'\n\nالمستندات:\n'+draft.evidence.map(e=>e.verse+': '+e.quote).join('\n');
-        $('ai03Prompt').value='راجع هذه المسودة في محادثة مستقلة. '+ai03Policy()+'\nقارن كل دعوى والعنوان بالتفسير الكامل. إذا وجدت تجاوزًا أو احتمالًا أو نقصًا فارجع FAIL مع السبب. PASS ليس ضمانًا ولا اعتمادًا. أعد JSON فقط: {"verdict":"PASS أو FAIL","review":'+JSON.stringify(review)+',"reason":"سبب الحكم"}. انسخ review حرفيًا دون تغيير.\nالتفسير الكامل:\n'+JSON.stringify(source.rows,null,2);
-        ai03Status('انسخ طلب المراجعة إلى محادثة مستقلة، ثم الصق النتيجة واقرأ التفسير قبل الاعتماد.','ok');
+        $('ai03Prompt').value='راجع هذه المسودة في محادثة مستقلة. '+ai03Policy()+'\nقارن كل دعوى والعنوان بالتفسير الكامل. '+ai03ReviewCriteria()+' PASS ليس ضمانًا ولا اعتمادًا. أعد JSON فقط: {"verdict":"PASS أو FAIL","review":'+JSON.stringify(review)+',"reason":"سبب الحكم"}. انسخ review حرفيًا دون تغيير.\nالتفسير الكامل:\n'+JSON.stringify(source.rows,null,2);
+        await ai03TryCopy('ai03Prompt',ai03Status,'تم نسخ طلب المراجعة؛ الصقه في محادثة مستقلة، ثم أعد النتيجة واقرأ التفسير قبل الاعتماد.');
       }catch(e){$('ai03Prompt').value='';ai03Status('تعذرت المراجعة: '+e.message,'err');}
       finally{ai03Busy=false;}
     }
@@ -3407,6 +3429,7 @@
     $('ai03Prepare').addEventListener('click',ai03Prepare);
     $('ai03Copy').addEventListener('click',async()=>{try{if(!$('ai03Prompt').value)throw Error('لا يوجد طلب.');await navigator.clipboard.writeText($('ai03Prompt').value);ai03Status('تم نسخ الطلب.','ok');}catch(e){ai03Status('انسخ النص يدويًا من الصندوق.','err');}});
     $('ai03Import').addEventListener('click',ai03Import);
+    $('ai03SaveAndReview').addEventListener('click',()=>{if(ai03BatchStaged&&!ai03Busy)parseBatchBtn.click();});
     $('ai03Review').addEventListener('click',ai03Review);
     $('ai03Approve').addEventListener('click',ai03Approve);
     // Actual manual editing revokes the current version before the text changes.
@@ -3518,9 +3541,10 @@
         const pending=entries.filter(e=>e.state==='awaiting');
         ai03BatchSession={signature,entries,accepted:false};
         if(pending.length){
-          $('ai03BatchPrompt').value='راجع هذه المسودات في محادثة مستقلة. '+ai03Policy()+'\nعامل كل حلقة على حدة؛ قارن كل دعوى والعنوان بالتفسير الكامل، واحفظ السياق والقيود. إذا وجدت تجاوزًا أو احتمالًا أو نقصًا فأعد FAIL لتلك الحلقة مع السبب. لا تسمح لنجاح حلقة بالتأثير في الأخرى. PASS ليس ضمانًا ولا اعتمادًا. أعد مصفوفة JSON داخل كتلة كود JSON واحدة قابلة للنسخ؛ عنصر واحد لكل id دون تغيير المعرف أو تكراره أو إسقاط أي حلقة. لكل عنصر الحقول الثلاثة فقط: {"id":"المعرف المنسوخ حرفيًا","verdict":"PASS أو FAIL","reason":"سبب الحكم"}. لا تكتب الآيات أو البصائر أو التفسير في النتيجة ولا تعدلها.\n'+JSON.stringify(pending.map(e=>({id:e.id,...e.payload})),null,2);
+          $('ai03BatchPrompt').value='راجع هذه المسودات في محادثة مستقلة. '+ai03Policy()+'\nعامل كل حلقة على حدة؛ قارن كل دعوى والعنوان بالتفسير الكامل، واحفظ السياق والقيود. '+ai03ReviewCriteria()+' لا تسمح لنجاح حلقة بالتأثير في الأخرى. PASS ليس ضمانًا ولا اعتمادًا. أعد مصفوفة JSON داخل كتلة كود JSON واحدة قابلة للنسخ؛ عنصر واحد لكل id دون تغيير المعرف أو تكراره أو إسقاط أي حلقة. لكل عنصر الحقول الثلاثة فقط: {"id":"المعرف المنسوخ حرفيًا","verdict":"PASS أو FAIL","reason":"سبب الحكم"}. لا تكتب الآيات أو البصائر أو التفسير في النتيجة ولا تعدلها.\n'+JSON.stringify(pending.map(e=>({id:e.id,...e.payload})),null,2);
         }
         ai03BatchRender();ai03BatchStatus(ai03BatchSummary()+(pending.length?' — انسخ الطلب إلى محادثة مستقلة.':' — لا توجد مسودات جديدة صالحة للمراجعة.'),pending.length?'ok':'');
+        if(pending.length)await ai03TryCopy('ai03BatchPrompt',ai03BatchStatus,ai03BatchSummary()+' — تم نسخ الطلب؛ الصقه في محادثة مستقلة.');
       }catch(e){ai03BatchReset();ai03BatchStatus('تعذر تجهيز المراجعة الجماعية: '+e.message,'err');}
       finally{ai03Busy=false;}
     }
