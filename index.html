@@ -2492,7 +2492,7 @@
       const creditY=cardY+totalCardH-padV-76;
       ctx.save();ctx.textAlign='center';ctx.direction='rtl';ctx.fillStyle='#cbd5e1';ctx.font='600 23px "Cairo", sans-serif';
       ctx.fillText(ai03Source(),centerX,creditY,innerMaxW);
-      ctx.fillText('مركز تفسير للدراسات القرآنية',centerX,creditY+32,innerMaxW);
+      ctx.fillText('مركز تفسير للدراسات القرآنية · CC BY 4.0',centerX,creditY+32,innerMaxW);
       ctx.fillStyle=th.accent;ctx.font='700 25px "Cairo", sans-serif';
       ctx.fillText('تلاوة: '+ai03Reader(),centerX,creditY+65,innerMaxW);ctx.restore();
     }
@@ -2970,7 +2970,7 @@
       line('بصيرة الآية','800 34px "Cairo", sans-serif',th.accent,y+34);y+=57;
       for(const t of i.lines){line(t,i.font,'#f8fafc',y+i.size);y+=i.lineH;}
       line(ai03Source(),'600 28px "Cairo", sans-serif','#cbd5e1',y+35);
-      line('مركز تفسير للدراسات القرآنية','600 26px "Cairo", sans-serif','#cbd5e1',y+73);
+      line('مركز تفسير للدراسات القرآنية · CC BY 4.0','600 26px "Cairo", sans-serif','#cbd5e1',y+73);
       line('بصيرة آية','700 28px "Cairo", sans-serif',th.accent,y+111);
       return {canvas:card,layout};
     }
@@ -3198,7 +3198,7 @@
     // AI-03: a separate local editorial ledger, not a security/authentication boundary.
     // Review results are not trusted as proof of meaning; the user must explicitly approve.
     function ai03Source(){return 'مستفادة من المختصر في تفسير القرآن الكريم';}
-    function ai03Attribution(){return ai03Source()+' — مركز تفسير للدراسات القرآنية (صياغة بالمعنى؛ CC BY 4.0) https://quranenc.com/ar/browse/arabic_mokhtasar';}
+    function ai03Attribution(){return ai03Source()+' — مركز تفسير للدراسات القرآنية (صياغة بالمعنى؛ CC BY 4.0) https://quranenc.com/ar/browse/arabic_mokhtasar — https://creativecommons.org/licenses/by/4.0/';}
     function ai03Reader(){return (reciterSelect.selectedOptions[0]?.textContent||'').split(' (')[0].trim();}
     function ai03Storage(kind){return 'basiirat_ai03_'+kind+'_v1';}
     function ai03Read(kind){
@@ -3294,17 +3294,18 @@
       try{
         const input=$('ai03Response').value,expected=ai03Expected;
         const rows=JSON.parse(input);
-        if(!expected||!Array.isArray(rows)||rows.length!==expected.length)throw Error('جهّز الطلب أولًا؛ عدد النتائج لا يطابق النطاقات.');
+        if(!expected||JSON.stringify(expected)!==JSON.stringify(ai03Ranges().map(r=>r.key))||!Array.isArray(rows)||rows.length!==expected.length)throw Error('جهّز الطلب أولًا؛ النتيجة لا تطابق النطاقات الحالية.');
         const drafts=[];
         for(let i=0;i<rows.length;i++){
           const d=rows[i],r=ai03Ref(d.s,d.a1,d.a2);
           if(r.key!==expected[i])throw Error('مرجع النتيجة لا يطابق الطلب.');
           drafts.push(ai03CheckDraft(d,await tafsirReferencePanel.verified(r)));
         }
-        if(input!==$('ai03Response').value||expected!==ai03Expected||batchBusy||exportBusy||xImageBusy||fetchBusy)throw Error('تغيرت البيانات؛ أعد المحاولة.');
+        if(input!==$('ai03Response').value||expected!==ai03Expected||JSON.stringify(expected)!==JSON.stringify(ai03Ranges().map(r=>r.key))||batchBusy||exportBusy||xImageBusy||fetchBusy)throw Error('تغيرت البيانات؛ أعد المحاولة.');
         if(drafts.length===1&&selectedReference()?.key!==expected[0])throw Error('افتح نطاق الحلقة المطلوب أولًا.');
         if(!confirm(drafts.length===1?'هل تريد استبدال عنوان وبصيرة الحلقة الحالية بمسودة غير معتمدة؟':'هل تريد تجهيز مسودات الدفعة؟ القائمة المحفوظة لن تتغير حتى تضغط حفظ القائمة.'))return;
         const saved=ai03Read('drafts'),approved=ai03Read('approved');
+        if(drafts.length===1){const previous=ai03Current();if(previous)delete approved[ai03Key(previous)];}
         for(const d of drafts){const k=ai03Key(d);saved[k]=d;delete approved[k];}
         ai03Write('approved',approved);ai03Write('drafts',saved);
         ai03ResetReview();
@@ -3354,8 +3355,18 @@
     $('ai03Import').addEventListener('click',ai03Import);
     $('ai03Review').addEventListener('click',ai03Review);
     $('ai03Approve').addEventListener('click',ai03Approve);
-    // A changed text/reference never inherits the approval of a different exact episode.
+    // Actual manual editing revokes the current version before the text changes.
+    // Switching between already-reviewed batch items does not erase their individual approvals.
+    function ai03RevokeCurrent(){
+      if(exportBusy||batchBusy||xImageBusy)return;
+      try{const item=ai03Current();if(!item)return;const rows=ai03Read('approved'),key=ai03Key(item);
+        if(Object.hasOwn(rows,key)){delete rows[key];ai03Write('approved',rows);}
+      }catch(e){ai03Status('تعذر إلغاء الاعتماد السابق؛ لا تعتمد النص قبل المراجعة.','err');}
+      ai03ResetReview();
+    }
+    for(const el of [ayahText,insightText])el.addEventListener('beforeinput',ai03RevokeCurrent);
     for(const el of [surahSelect,ayahFrom,ayahTo,ayahText,insightText])el.addEventListener('input',ai03ResetReview);
+    $('ai03Ranges').addEventListener('input',()=>{ai03Expected=null;$('ai03Prompt').value='';});
 
   </script>
 </body>
