@@ -575,6 +575,16 @@
         <button type="button" class="btn btn-outline" id="clearBgBtn">↺ الخلفية المدمجة</button>
       </div>
 
+      <details id="bgLibrary" style="margin:10px 0;padding:10px;border:1px solid var(--border);border-radius:12px">
+        <summary style="cursor:pointer;color:var(--gold);font-weight:700">🎞️ مكتبة الخلفيات المتحركة <span id="bgLibraryCount"></span></summary>
+        <small style="display:block;color:var(--muted);margin:8px 0">أضف فيديوهاتك مرة واحدة واختر منها عند الإنتاج. تحفظ على هذا المتصفح فقط؛ احتفظ بالأصول في هاتفك. لا تُرفع إلى الإنترنت ولا تدخل في النسخة الاحتياطية للحلقات.</small>
+        <label class="btn btn-outline" style="margin:8px 0;cursor:pointer">＋ إضافة فيديوهات
+          <input id="bgLibraryInput" type="file" accept="video/*,.mp4" multiple style="display:none">
+        </label>
+        <div id="bgLibraryStatus" class="status" role="status" aria-live="polite"></div>
+        <div id="bgLibraryList" style="display:grid;gap:8px;margin-top:8px"></div>
+      </details>
+
       <div class="row-2">
         <div class="slider-box">
           <div class="slider-head"><span>حجم خط الآية (نسبي)</span><span id="ayahSizeVal">54</span></div>
@@ -1930,38 +1940,182 @@
       });
     });
 
-    bgMediaInput.addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const url = URL.createObjectURL(file);
-      if (file.type.startsWith('video/')) {
-        customBgImg = null;
-        const vid = document.createElement('video');
-        vid.src = url;
-        vid.muted = true;
-        vid.loop = true;
-        vid.playsInline = true;
-        vid.onloadeddata = () => {
-          customBgVideo = vid;
-          vid.play();
-          drawFrame(0, 0.25, 'both', 1.0, 1.0);
+    // VIS-LIB-01: private, origin-local video library; metadata and files stay separate.
+    const BG_LIBRARY_DB='basiirat-ayah-background-library';
+    let bgLibraryBusy=false,bgActiveUrl=null,bgActiveLibraryId=null,bgLibraryRows=[];
+    const bgLibraryInput=$('bgLibraryInput'),bgLibraryList=$('bgLibraryList');
+    const bgBlocked=()=>exportBusy||batchBusy||xImageBusy;
+    function bgNote(message,kind=''){showStatus($('bgLibraryStatus'),message,kind);}
+    function bgFileKey(file){return JSON.stringify([file.name,file.size,file.lastModified]);}
+    function bgOpenDb(){
+      return new Promise((resolve,reject)=>{
+        let request;
+        try{request=indexedDB.open(BG_LIBRARY_DB,1);}catch(e){reject(e);return;}
+        request.onupgradeneeded=()=>{
+          const db=request.result;
+          db.createObjectStore('meta',{keyPath:'id'});
+          db.createObjectStore('videos');
         };
-      } else {
-        customBgVideo = null;
-        const img = new Image();
-        img.onload = () => {
-          customBgImg = img;
-          drawFrame(0, 0.25, 'both', 1.0, 1.0);
+        let blocked=false;
+        request.onblocked=()=>{blocked=true;reject(Error('أغلق التبويبات الأخرى للتطبيق ثم حاول مجددًا.'));};
+        request.onerror=()=>reject(request.error||Error('تعذر فتح التخزين المحلي.'));
+        request.onsuccess=()=>{if(blocked){request.result.close();return;}resolve(request.result);};
+      });
+    }
+    async function bgDb(stores,mode,work){
+      const db=await bgOpenDb();
+      try{return await new Promise((resolve,reject)=>{
+        let tx,request;
+        try{
+          tx=db.transaction(stores,mode);
+          tx.oncomplete=()=>resolve(request?.result);
+          tx.onabort=()=>reject(tx.error||Error('تعذر إكمال التخزين المحلي.'));
+          request=work(tx);
+        }catch(e){try{tx?.abort();}catch{}reject(e);}
+      });}finally{db.close();}
+    }
+    const bgListSaved=()=>bgDb(['meta'],'readonly',tx=>tx.objectStore('meta').getAll());
+    const bgReadSaved=id=>bgDb(['videos'],'readonly',tx=>tx.objectStore('videos').get(id));
+    function bgSave(meta,file){
+      return bgDb(['meta','videos'],'readwrite',tx=>{
+        tx.objectStore('meta').add(meta);
+        return tx.objectStore('videos').add(file,meta.id);
+      });
+    }
+    function bgDelete(id){
+      return bgDb(['meta','videos'],'readwrite',tx=>{
+        tx.objectStore('meta').delete(id);
+        return tx.objectStore('videos').delete(id);
+      });
+    }
+    function bgDisposeVideo(video,url){
+      if(video){video.pause();video.removeAttribute('src');video.load();}
+      if(url)URL.revokeObjectURL(url);
+    }
+    function bgReleaseActive(){
+      bgDisposeVideo(customBgVideo,bgActiveUrl);
+      customBgVideo=null;customBgImg=null;bgActiveUrl=null;bgActiveLibraryId=null;
+    }
+    function bgPrepareVideo(file){
+      return new Promise((resolve,reject)=>{
+        const video=document.createElement('video'),url=URL.createObjectURL(file);
+        video.muted=true;video.loop=true;video.playsInline=true;video.preload='auto';
+        const finish=error=>{
+          clearTimeout(timer);video.onloadeddata=null;video.onerror=null;
+          if(error){bgDisposeVideo(video,url);reject(error);}
+          else resolve({video,url});
         };
-        img.src = url;
+        const timer=setTimeout(()=>finish(Error('تعذر تجهيز الفيديو؛ جرّب ملف MP4 صالحًا.')),15000);
+        video.onerror=()=>finish(Error('تعذر قراءة الفيديو.'));
+        video.onloadeddata=()=>finish(video.videoWidth&&video.videoHeight&&Number.isFinite(video.duration)&&video.duration>0?null:Error('الفيديو غير صالح.'));
+        video.src=url;
+      });
+    }
+    function bgThumbnail(video){
+      try{
+        const c=document.createElement('canvas'),ratio=Math.min(128/video.videoWidth,128/video.videoHeight);
+        c.width=Math.max(1,Math.round(video.videoWidth*ratio));c.height=Math.max(1,Math.round(video.videoHeight*ratio));
+        c.getContext('2d').drawImage(video,0,0,c.width,c.height);
+        return c.toDataURL('image/jpeg',0.72);
+      }catch{return '';}
+    }
+    async function bgUseVideo(file,id=null){
+      const prepared=await bgPrepareVideo(file);
+      if(bgBlocked()){bgDisposeVideo(prepared.video,prepared.url);throw Error('انتهِ من الإنتاج أولًا ثم اختر الخلفية.');}
+      bgReleaseActive();
+      customBgVideo=prepared.video;bgActiveUrl=prepared.url;bgActiveLibraryId=id;
+      customBgVideo.play().catch(()=>{});
+      drawFrame(0,0.25,'both',1,1);
+      bgRenderLibrary();
+    }
+    function bgRenderLibrary(){
+      bgLibraryList.replaceChildren();
+      $('bgLibraryCount').textContent='('+bgLibraryRows.length+')';
+      if(!bgLibraryRows.length){
+        const empty=document.createElement('small');empty.textContent='المكتبة فارغة. أضف مقاطع الفيديو من هاتفك.';bgLibraryList.append(empty);return;
       }
+      for(const row of bgLibraryRows){
+        const card=document.createElement('div');card.style.cssText='display:grid;grid-template-columns:64px minmax(0,1fr);gap:8px;align-items:center;padding:8px;border:1px solid var(--border);border-radius:10px';
+        const thumb=document.createElement('div');thumb.style.cssText='height:76px;display:grid;place-items:center;overflow:hidden;background:#080e1c;border-radius:8px';
+        if(row.thumb){const img=document.createElement('img');img.src=row.thumb;img.alt='';img.style.cssText='width:100%;height:100%;object-fit:cover';thumb.append(img);}else thumb.textContent='🎞️';
+        const body=document.createElement('div');
+        const label=document.createElement('div');label.style.cssText='font-size:12px;overflow-wrap:anywhere';label.textContent=row.name;
+        const info=document.createElement('small');info.textContent=(row.size/1048576).toFixed(1)+' MiB · '+Math.round(row.duration)+' ث';
+        const buttons=document.createElement('div');buttons.className='row-2';
+        const pick=document.createElement('button');pick.type='button';pick.className='btn btn-outline';pick.textContent=bgActiveLibraryId===row.id?'✓ محددة':'اختيار';
+        const remove=document.createElement('button');remove.type='button';remove.className='btn btn-outline';remove.textContent='حذف';
+        pick.addEventListener('click',()=>bgAction(async()=>{
+          const file=await bgReadSaved(row.id);if(!file)throw Error('المقطع غير موجود؛ أعد فتح المكتبة.');
+          await bgUseVideo(file,row.id);bgNote('تم اختيار '+row.name,'ok');
+        }));
+        remove.addEventListener('click',()=>bgAction(async()=>{
+          if(!confirm('حذف هذه الخلفية من المكتبة المحلية فقط؟ لن يُحذف الملف الأصلي من هاتفك.'))return;
+          if(bgBlocked())throw Error('انتهِ من الإنتاج أولًا.');
+          await bgDelete(row.id);
+          // Keep the loaded frame stable if production started during the delete.
+          if(bgActiveLibraryId===row.id){bgActiveLibraryId=null;if(!bgBlocked()){bgReleaseActive();drawFrame(0,0.25,'both',1,1);}}
+          await bgRefreshLibrary();bgNote('تم حذف الخلفية من المكتبة.','ok');
+        }));
+        buttons.append(pick,remove);body.append(label,info,buttons);card.append(thumb,body);bgLibraryList.append(card);
+      }
+    }
+    async function bgRefreshLibrary(){
+      bgLibraryRows=(await bgListSaved()).sort((a,b)=>a.name.localeCompare(b.name));
+      bgRenderLibrary();
+    }
+    async function bgAction(work){
+      if(bgLibraryBusy||bgBlocked()){bgNote('انتهِ من العملية الجارية أولًا.','err');return;}
+      bgLibraryBusy=true;
+      try{await work();}
+      catch(e){bgNote(e?.name==='QuotaExceededError'?'مساحة التخزين غير كافية؛ احذف خلفيات غير لازمة أو استخدم الاستيراد المباشر.':(e?.message||'تعذر تنفيذ العملية. يمكنك استخدام الاستيراد المباشر.'),'err');}
+      finally{bgLibraryBusy=false;}
+    }
+    bgLibraryInput.addEventListener('change',e=>{
+      const files=Array.from(e.target.files||[]);e.target.value='';if(!files.length)return;
+      void bgAction(async()=>{
+        const ids=new Set((await bgListSaved()).map(row=>row.id));let added=0,duplicate=0,failed=0;
+        for(const file of files){
+          if(bgBlocked())break;
+          const id=bgFileKey(file);
+          if(ids.has(id)){duplicate++;continue;}
+          if(!file.size||!(file.type.startsWith('video/')||(!file.type&&/\.mp4$/i.test(file.name)))){failed++;continue;}
+          let prepared;
+          try{
+            prepared=await bgPrepareVideo(file);
+            if(bgBlocked())break;
+            const meta={id,name:file.name,size:file.size,duration:prepared.video.duration,thumb:bgThumbnail(prepared.video)};
+            await bgSave(meta,file);ids.add(id);added++;
+          }catch(e){failed++;if(e?.name==='QuotaExceededError'){await bgRefreshLibrary();throw e;}}
+          finally{if(prepared)bgDisposeVideo(prepared.video,prepared.url);}
+        }
+        await bgRefreshLibrary();
+        bgNote('تمت إضافة '+added+'؛ مكرر '+duplicate+'؛ تعذر '+failed+(bgBlocked()?'؛ توقف الاستيراد بسبب بدء الإنتاج.':''),failed?'err':'ok');
+      });
     });
-
-    clearBgBtn.addEventListener('click', () => {
-      customBgImg = null;
-      if (customBgVideo) { customBgVideo.pause(); customBgVideo = null; }
-      bgMediaInput.value = '';
-      drawFrame(0, 0.25, 'both', 1.0, 1.0);
+    $('bgLibrary').addEventListener('toggle',()=>{if($('bgLibrary').open)void bgAction(bgRefreshLibrary);});
+    bgMediaInput.addEventListener('change',e=>{
+      const file=e.target.files[0];if(!file)return;
+      void bgAction(async()=>{
+        if(file.type.startsWith('video/')||(!file.type&&/\.mp4$/i.test(file.name))){
+          await bgUseVideo(file);
+        }else{
+          const url=URL.createObjectURL(file),img=new Image();
+          try{
+            await new Promise((resolve,reject)=>{
+              const timer=setTimeout(()=>finish(Error('تعذر قراءة الصورة.')),15000);
+              const finish=error=>{clearTimeout(timer);img.onload=null;img.onerror=null;error?reject(error):resolve();};
+              img.onload=()=>finish();img.onerror=()=>finish(Error('تعذر قراءة الصورة.'));img.src=url;
+            });
+            if(bgBlocked())throw Error('انتهِ من الإنتاج أولًا.');
+            bgReleaseActive();customBgImg=img;bgActiveUrl=url;
+            drawFrame(0,0.25,'both',1,1);bgRenderLibrary();
+          }catch(e){URL.revokeObjectURL(url);throw e;}
+        }
+      });
+    });
+    clearBgBtn.addEventListener('click',()=>{
+      if(bgLibraryBusy||bgBlocked())return;
+      bgReleaseActive();bgMediaInput.value='';drawFrame(0,0.25,'both',1,1);bgRenderLibrary();
     });
 
     function silentReadingDuration(text) {
