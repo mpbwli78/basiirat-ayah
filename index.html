@@ -2202,7 +2202,7 @@
     }
 
     // VIS-03: presentation-only layers. Text layout and timing remain unchanged.
-    function drawCinemaAtmosphere(ctx, t, phase, th, layout) {
+    function drawCinemaAtmosphere(ctx, t, phase, th, layout, importedVideo = false) {
       const W=1080,H=1920,cx=layout.centerX;
       const time=Number.isFinite(t)?Math.max(0,t):0;
       const cy=layout.cardY+layout.totalCardH/2;
@@ -2225,8 +2225,9 @@
       const a=Math.max(0,Math.min(0.49,(layout.cardY-top)/h));
       const b=Math.max(a,Math.min(1,(layout.cardY+layout.totalCardH-top)/h));
       veil.addColorStop(0,'rgba(3,7,16,0)');
-      veil.addColorStop(a,'rgba(3,7,16,0.86)');
-      veil.addColorStop(b,'rgba(3,7,16,0.86)');
+       const veilAlpha = importedVideo ? 0.40 : 0.86;
+       veil.addColorStop(a,`rgba(3,7,16,${veilAlpha})`);
+       veil.addColorStop(b,`rgba(3,7,16,${veilAlpha})`);
       veil.addColorStop(1,'rgba(3,7,16,0)');
       ctx.fillStyle=veil;ctx.fillRect(0,top,W,h);
       // Keep all ornamental motion in the surrounding safe space, away from text.
@@ -2565,7 +2566,7 @@
       const {size:insightFontSize,fontStr:insightFontStr,linesData:insightLinesData,lineH:insightLineH}=i;
 
       if (cinemaStyleSelect.value === 'cinema') {
-        drawCinemaAtmosphere(ctx,t,activePhase,th,fitVideoTextLayout.cache.value);
+        drawCinemaAtmosphere(ctx,t,activePhase,th,fitVideoTextLayout.cache.value,Boolean(customBgVideo && customBgVideo.readyState >= 2));
         drawCinemaAccent(ctx,t,activePhase,ayahProg,insightProg,th,fitVideoTextLayout.cache.value);
       } else {
         ctx.save();
