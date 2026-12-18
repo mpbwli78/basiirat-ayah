@@ -913,11 +913,20 @@
     function buildPlatformMetadata(platform){
       const ref=getRefString(),sName=SURAHS[Number(surahSelect.value)-1]?.[0]||'غير_محددة';
       if(recitationOnly()){
-        const hook='تلاوة سورة '+sName+' '+ref;
-        const title=clipLabel(hook+' | بصيرة آية',100);
-        const credit='تلاوة: '+ai03Reader();
-        const tags='#بصيرة_آية #القرآن_الكريم #تلاوة';
-        return {title,desc:ayahText.value.trim()+' '+ref+'\n\n'+credit+'\n'+tags};
+        const range=selectedReference(),reader=ai03Reader();
+        if(!range||!reader)return {title:'',desc:'اختر نطاقًا صحيحًا وقارئًا لتجهيز بيانات النشر.'};
+        const {s,a1,a2}=range;
+        const full=a1===1&&a2===SURAHS[s-1][1],single=a1===a2;
+        const surah='سورة '+sName;
+        const heading=full?surah+' كاملة':surah+' | '+(single?'الآية '+a1:'الآيات '+a1+'–'+a2);
+        const title=clipLabel(heading+' | تلاوة الشيخ '+reader+' | بصيرة آية',100);
+        const intro=full?'تلاوة '+surah+' كاملة':single?'تلاوة الآية '+a1+' من '+surah:
+          'تلاوة من '+surah+'، من الآية '+a1+' إلى الآية '+a2;
+        const follow=platform==='youtube'?'اشترك في القناة':'تابع «بصيرة آية»';
+        const tags='#القرآن_الكريم #سورة_'+sName.replace(/\s+/g,'_')+' #'+reader.replace(/\s+/g,'_')+' #تلاوة #بصيرة_آية';
+        const desc=intro+' بصوت الشيخ '+reader+'.\n\n🌿 بصيرة آية | تلاوات قرآنية وبصائر إيمانية\n\n'+
+          follow+' وشارك المقطع مع من تحب.\n\n'+tags;
+        return {title,desc};
       }
       const hook=String(currentTitleHook||'بصيرة قرآنية').trim();
       const suffixTitle=' | بصيرة آية';
