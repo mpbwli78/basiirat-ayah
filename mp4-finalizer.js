@@ -22,10 +22,11 @@ function finalizeMp4Bytes(bytes, expectedSeconds) {
   const raw = b => bytes.subarray(b.s,b.e);
   const ver=b=>bytes[b.p], flags=b=>u(b.p)&0xffffff;
   const cat=(...a)=>{const out=new Uint8Array(a.reduce((n,x)=>n+x.length,0));let p=0;for(const x of a){out.set(x,p);p+=x.length;}return out;};
-  const words=(...a)=>{const out=new Uint8Array(a.length*4),d=new DataView(out.buffer);a.forEach((x,k)=>{check(Number.isInteger(x)&&x>=-2147483648&&x<=0xffffffff,'integer overflow');d.setUint32(k*4,x);});return out;};
+  const wordArray=a=>{const out=new Uint8Array(a.length*4),d=new DataView(out.buffer);a.forEach((x,k)=>{check(Number.isInteger(x)&&x>=-2147483648&&x<=0xffffffff,'integer overflow');d.setUint32(k*4,x);});return out;};
+  const words=(...a)=>wordArray(a);
   const box=(t,...a)=>cat(words(8+a.reduce((n,x)=>n+x.length,0)),Uint8Array.from(t,c=>c.charCodeAt(0)),...a);
   const full=(t,v,...a)=>box(t,words(v<<24),...a);
-  const entries=(t,rows,v=0)=>full(t,v,words(rows.length),...rows.map(r=>words(...r)));
+  const entries=(t,rows,v=0)=>full(t,v,words(rows.length),wordArray(rows.flat()));
   const runs=values=>{const a=[];for(const v of values){const last=a[a.length-1];if(last&&last[1]===v)last[0]++;else a.push([1,v]);}return a;};
   const durationInfo=(b,track=false)=>{check(ver(b)===0||ver(b)===1,'header version');const wide=ver(b)===1;return {wide,scale:track?null:u(b.p+(wide?20:12)),pos:b.p+(track?(wide?28:20):(wide?24:16))};};
   const dur=(b,track=false)=>{const h=durationInfo(b,track);return h.wide?q(h.pos):u(h.pos);};
@@ -77,13 +78,13 @@ function finalizeMp4Bytes(bytes, expectedSeconds) {
     }
   }
   const all=tracks.flatMap(t=>t.chunks).sort((a,b)=>a.start-b.start);for(let k=1;k<all.length;k++)check(all[k].start>=all[k-1].end,'overlapping media chunks');
-  for(const t of tracks){check(t.samples.length&&t.chunks.length,'empty track');const last=t.samples[t.samples.length-1];t.ticks=last.dts+last.duration;t.present=Math.max(...t.samples.map(s=>s.dts+s.cts+s.duration));check(t.samples.every(s=>s.dts+s.cts>=0),'negative presentation time');if(t.handler==='vide')check(t.samples[0].sync,'video starts without keyframe');t.movieTicks=Math.ceil(Math.max(t.ticks,t.present)*movieScale/t.scale);}
+  for(const t of tracks){check(t.samples.length&&t.chunks.length,'empty track');const last=t.samples[t.samples.length-1];t.ticks=last.dts+last.duration;t.present=t.samples.reduce((n,s)=>Math.max(n,s.dts+s.cts+s.duration),0);check(t.samples.every(s=>s.dts+s.cts>=0),'negative presentation time');if(t.handler==='vide')check(t.samples[0].sync,'video starts without keyframe');t.movieTicks=Math.ceil(Math.max(t.ticks,t.present)*movieScale/t.scale);}
   const movieTicks=Math.max(...tracks.map(t=>t.movieTicks));validateSeconds(movieTicks/movieScale,tracks.map(t=>t.movieTicks/movieScale));
   const keep=top.filter(b=>b.t==='mdat'),positions=new Map();
   function build(){return box('moov',...mc.filter(b=>b.t!=='mvex').map(b=>{
     if(b===mvhd)return patch(b,movieTicks);const t=tracks.find(x=>x.b===b);if(!t)return raw(b);
     const stsc=[];t.chunks.forEach((c,k)=>{if(!k||c.count!==t.chunks[k-1].count)stsc.push([k+1,c.count,1]);});
-    const tables=[raw(t.stsd),entries('stts',runs(t.samples.map(s=>s.duration))),entries('stsc',stsc),full('stsz',0,words(0,t.samples.length),words(...t.samples.map(s=>s.size))),entries('stco',t.chunks.map(c=>[(positions.get(c.data)||0)+c.start-c.data.s]))];
+    const tables=[raw(t.stsd),entries('stts',runs(t.samples.map(s=>s.duration))),entries('stsc',stsc),full('stsz',0,words(0,t.samples.length),wordArray(t.samples.map(s=>s.size))),entries('stco',t.chunks.map(c=>[(positions.get(c.data)||0)+c.start-c.data.s]))];
     if(t.samples.some(s=>s.cts))tables.push(entries('ctts',runs(t.samples.map(s=>s.cts)),t.samples.some(s=>s.cts<0)?1:0));
     if(t.handler==='vide')tables.push(entries('stss',t.samples.flatMap((s,k)=>s.sync?[[k+1]]:[])));
     const stbl=box('stbl',...tables),minf=box('minf',...t.ic.map(x=>x===t.stbl?stbl:raw(x))),mdia=box('mdia',...t.dc.map(x=>x===t.mdhd?patch(x,t.ticks):x===t.minf?minf:raw(x)));

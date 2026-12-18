@@ -350,7 +350,7 @@
 
       <label for="productionMode">نوع المحتوى</label>
       <select id="productionMode"><option value="insight" selected>تلاوة مع البصيرة</option><option value="recitation">تلاوة القرآن فقط</option></select>
-      <small id="recitationModeHint" style="display:none;color:var(--muted);margin:6px 0">تلاوة فقط: النص القرآني واسم القارئ وهوية القناة، دون بصيرة أو تفسير. عرض آية واحدة كاملة ثم التالية حسب توقيت التلاوة المجلوبة، دون تخمين. الإنتاج الفردي فقط، حتى 14 آية وبصيغة MP4. حد 5 دقائق عند اختيار يوتيوب وحده، وإلا 3 دقائق. راجع النص والتلاوة قبل التصدير.</small>
+      <small id="recitationModeHint" style="display:none;color:var(--muted);margin:6px 0">تلاوة فقط: النص القرآني واسم القارئ وهوية القناة، دون بصيرة أو تفسير. عرض آية واحدة كاملة ثم التالية حسب توقيت التلاوة المجلوبة، دون تخمين. الإنتاج الفردي فقط، اختر أي نطاق داخل السورة. التصدير بصيغة MP4 حسب سعة الجهاز ووضوح النص. راجع النص والتلاوة قبل التصدير.</small>
       <label>القارئ (قراء مختارون لتقليل مطالبات Content ID)</label>
       <select id="reciterSelect">
         <option value="Ghamadi_40kbps">سعد الغامدي (هادئ — قليل المطالبات)</option>
@@ -622,13 +622,22 @@
       </div>
 
       <div style="margin-top:12px;">
-        <label>منصات الفيديو (ملف واحد للمنصات المحددة)</label>
+        <div id="recitationFormatBox" hidden>
+            <label for="recitationFormat">شكل فيديو التلاوة</label>
+            <select id="recitationFormat">
+              <option value="vertical">عمودي · 9:16</option>
+              <option value="wide">فيديو يوتيوب عادي · أفقي 16:9</option>
+            </select>
+          </div>
+          <div id="videoDestinations">
+          <label>منصات الفيديو (ملف واحد للمنصات المحددة)</label>
         <div class="row-2" style="margin-bottom:8px;">
           <label><input type="checkbox" name="exportPlatform" value="youtube" checked style="width:auto;"> <span id="youtubePlatformLabel">YouTube Shorts</span></label>
           <label><input type="checkbox" name="exportPlatform" value="facebook" style="width:auto;"> Facebook Reels</label>
           <label><input type="checkbox" name="exportPlatform" value="tiktok" style="width:auto;"> TikTok</label>
         </div>
-        <small id="platformProfileHint" style="display:block;color:var(--muted);margin:7px 0;"></small>
+        </div>
+          <small id="platformProfileHint" style="display:block;color:var(--muted);margin:7px 0;"></small>
         <button type="button" class="btn btn-green" id="renderBtn">🎬 توليد وتحميل الفيديو جاهزاً للنشر</button>
       </div>
       <div class="progress-bar" id="progressBar"><div class="progress-fill" id="progressFill"></div></div>
@@ -658,7 +667,7 @@
     </div>
   </div>
 
-  <script src="./mp4-finalizer.js"></script>
+  <script src="./mp4-finalizer.js?v=wide1"></script>
   <script>
     const SURAHS = [
       ["الفاتحة",7],["البقرة",286],["آل عمران",200],["النساء",176],["المائدة",120],["الأنعام",165],["الأعراف",206],["الأنفال",75],["التوبة",129],["يونس",109],
@@ -685,8 +694,9 @@
     let currentTheme = 'night';
     let productionMode='insight';
     function recitationOnly(){return productionMode==='recitation';}
-    const RECITATION_MAX_AYAT=14,RECITATION_YOUTUBE_MAX_SECONDS=300;
-    function rangeLimit(only=recitationOnly()){return only?RECITATION_MAX_AYAT:7;}
+    const RECITATION_YOUTUBE_MAX_SECONDS=300;
+    function wideRecitation(){return recitationOnly()&&$('recitationFormat').value==='wide';}
+    function rangeLimit(only=recitationOnly()){return only?Infinity:7;}
     function validProductionRange(s,a1,a2,only=false){return Number.isInteger(s)&&!!SURAHS[s-1]&&Number.isInteger(a1)&&Number.isInteger(a2)&&a1>=1&&a2>=a1&&a2<=SURAHS[s-1][1]&&a2-a1+1<=rangeLimit(only);}
     let customBgImg = null;
     let customBgVideo = null;
@@ -871,6 +881,7 @@
     });
     function selectedPlatforms(){return platformChecks.filter(el=>el.checked).map(el=>el.value);}
     function exportProfile(platforms=selectedPlatforms()){
+      if(wideRecitation())return {wide:true,platforms:['youtube'],width:1920,height:1080,max:Infinity,strictMp4:true};
       const valid=platforms.filter(p=>p!=='x'&&Object.hasOwn(PLATFORM_RULES,p));
       const longYoutube=recitationOnly()&&valid.length===1&&valid[0]==='youtube';
       return {platforms:valid,width:1080,height:1920,max:longYoutube?RECITATION_YOUTUBE_MAX_SECONDS:valid.length?Math.min(...valid.map(p=>PLATFORM_RULES[p].max)):0,strictMp4:recitationOnly()||valid.some(p=>p!=='youtube')};
@@ -920,7 +931,7 @@
       const profile=exportProfile(),p=metadataPlatform.value;
       $('youtubePlatformLabel').textContent=recitationOnly()?'YouTube (حتى 5 دقائق عند اختياره وحده)':'YouTube Shorts';
       metadataPlatform.querySelector('option[value="youtube"]').textContent=recitationOnly()?'YouTube':'YouTube Shorts';
-      platformProfileHint.textContent=profile.platforms.length?'ملف واحد · '+profile.width+'×'+profile.height+' · 30 إطار/ثانية · حد إعداد التصدير '+profile.max+' ثانية · MP4، H.264/AAC عند دعم الجهاز. الحد 180 ثانية لـ Facebook/TikTok اختيار محافظ داخل التطبيق؛ تحقق من حدود حسابك.':'اختر منصة فيديو واحدة على الأقل، أو استخدم خيار صورة X المستقل.';
+      platformProfileHint.textContent=profile.wide?'يوتيوب فقط · 1920×1080 · 30 إطارًا/ثانية · MP4. اترك الشاشة مفتوحة أثناء التسجيل. تأكد من المساحة المتاحة قبل بدء التصدير.':profile.platforms.length?'ملف واحد · '+profile.width+'×'+profile.height+' · 30 إطار/ثانية · حد إعداد التصدير '+profile.max+' ثانية · MP4، H.264/AAC عند دعم الجهاز. الحد 180 ثانية لـ Facebook/TikTok اختيار محافظ داخل التطبيق؛ تحقق من حدود حسابك.':'اختر منصة فيديو واحدة على الأقل، أو استخدم خيار صورة X المستقل.';
       const data=buildPlatformMetadata(p);
       seoPreview.textContent='📌 '+(recitationOnly()&&p==='youtube'?'YouTube':PLATFORM_RULES[p].label)+'\nالعنوان:\n'+data.title+'\n\nالوصف / نص المنشور:\n'+data.desc;
       return data;
@@ -1022,12 +1033,12 @@
       return String(value??'').normalize('NFC').replace(/[\u0640\u064B-\u065F\u0670]/g,'').replace(/[\s\u200c\u200d\u200e\u200f]+/g,' ').trim();
     }
     function contentArchiveKey(item){
-      if(item.mode==='recitation')return JSON.stringify([Number(item.s),Number(item.a1),Number(item.a2),'recitation',String(item.reciter||'')]);
+      if(item.mode==='recitation')return JSON.stringify([Number(item.s),Number(item.a1),Number(item.a2),'recitation',String(item.reciter||''),...(item.wide===true?['16:9']:[])]);
       return JSON.stringify([Number(item.s),Number(item.a1),Number(item.a2),normalizeArchiveInsight(item.ins)]);
     }
     function currentArchiveItem(){
       const ref=selectedReference();
-      if(ref&&recitationOnly())return {s:ref.s,a1:ref.a1,a2:ref.a2,mode:'recitation',reciter:ref.reciter,hook:'تلاوة فقط — '+ai03Reader(),ins:'',ayahText:ayahText.value.trim()};
+      if(ref&&recitationOnly())return {s:ref.s,a1:ref.a1,a2:ref.a2,mode:'recitation',reciter:ref.reciter,wide:wideRecitation(),hook:(wideRecitation()?'تلاوة أفقية — ':'تلاوة فقط — ')+ai03Reader(),ins:'',ayahText:ayahText.value.trim()};
       return ref?{s:ref.s,a1:ref.a1,a2:ref.a2,hook:currentTitleHook,ins:insightText.value.trim(),ayahText:ayahText.value.trim()}:null;
     }
     function normalizeArchiveRecord(item){
@@ -1037,7 +1048,7 @@
       const row={s,a1,a2,hook:String(item.hook??''),ins,ayahText:String(item.ayahText??''),outputs:{},publication:normalizePublication(item.publication)};
       if(item.mode==='recitation'){
         if(ins||!Array.from(reciterSelect.options).some(o=>o.value===item.reciter)||item.outputs?.xImage)throw Error('سجل تلاوة غير صالح.');
-        row.mode='recitation';row.reciter=item.reciter;
+        row.mode='recitation';row.reciter=item.reciter;if(item.wide===true)row.wide=true;
       }
       for(const kind of Object.keys(OUTPUT_LABELS)){
         const out=item.outputs?.[kind];if(!out)continue;
@@ -1225,6 +1236,7 @@
       if(item.mode==='recitation'){
         if(!Array.from(reciterSelect.options).some(o=>o.value===item.reciter)||!setProductionMode('recitation'))return false;
         reciterSelect.value=item.reciter;
+        $('recitationFormat').value=item.wide===true?'wide':'vertical';syncRecitationFormat();
       }else if(recitationOnly()&&!setProductionMode('insight'))return false;
       surahSelect.value = item.s;
       ayahFrom.value = item.a1;
@@ -1747,7 +1759,7 @@
     }
     function contentSafetyError(){
       const ref=selectedReference();
-      if(!ref)return 'تحقق من نطاق الآيات (من 1 إلى '+rangeLimit()+' آية صحيحة).';
+      if(!ref)return recitationOnly()?'اختر نطاقًا صحيحًا داخل السورة.':'تحقق من نطاق الآيات (من 1 إلى '+rangeLimit()+' آية صحيحة).';
       if(fetchBusy)return 'انتظر اكتمال جلب الآيات والتلاوة.';
       if(!validText(ref))return 'اجلب النص القرآني كاملاً أو أكد مطابقته يدويًا للآيات المختارة.';
       if(!verifiedRecitation||verifiedRecitation.key!==ref.key||verifiedRecitation.reciter!==ref.reciter||!ayahAudioUrl||audioPlayer.src!==ayahAudioUrl)return 'التلاوة غير مرتبطة بالآيات والقارئ الحاليين؛ اجلبها أو ارفع ملفًا مطابقًا.';
@@ -1757,13 +1769,33 @@
       if(!recitationOnly()&&rawInsightBlob&&!processedInsightUrl)return 'تعذر تجهيز صوت البصيرة؛ عالج الصوت أو احذفه.';
       return '';
     }
-    function exportSnapshot(){return JSON.stringify([productionMode,selectedReference(),ayahText.value,insightText.value,currentTitleHook,ayahAudioUrl,processedInsightUrl,voiceEpisode]);}
+    function exportSnapshot(){return JSON.stringify([productionMode,wideRecitation(),selectedReference(),ayahText.value,insightText.value,currentTitleHook,ayahAudioUrl,processedInsightUrl,voiceEpisode]);}
+    function syncRecitationFormat(){
+      const wide=wideRecitation();
+      $('recitationFormatBox').hidden=!recitationOnly();
+      $('videoDestinations').hidden=wide;
+      for(const option of metadataPlatform.options){
+        if(['facebook','tiktok'].includes(option.value))option.disabled=wide;
+      }
+      if(wide)metadataPlatform.value='youtube';
+      const {width,height}=exportProfile();
+      if(canvas.width!==width||canvas.height!==height){
+        canvas.width=width;canvas.height=height;
+        canvas.style.aspectRatio=width+' / '+height;
+        canvas.style.maxWidth=wide?'100%':'';
+        fitVideoTextLayout.cache=null;
+      }
+    }
+    $('recitationFormat').addEventListener('change',()=>{
+      if(exportBusy||batchBusy){$('recitationFormat').value=canvas.width>canvas.height?'wide':'vertical';return;}
+      syncRecitationFormat();drawFrame(0,.25,'both',1,1);updateSEO();
+    });
     function setProductionMode(mode){
       if(!['insight','recitation'].includes(mode))return false;
       if(mode===productionMode){$('productionMode').value=mode;return true;}
       if(exportBusy||batchBusy||xImageBusy||fetchBusy||isRecording||voiceBusy||ai03Busy||liveAudioPreviewBtn.textContent.includes('إيقاف الصوت')){$('productionMode').value=productionMode;showStatus(renderStatus,'⚠️ أوقف المعاينة أو انتظر انتهاء العملية الحالية أولاً.','err');return false;}
       stopContentPreview();if(previewAnimId){cancelAnimationFrame(previewAnimId);previewAnimId=null;testAnimBtn.textContent='▶ معاينة سريعة';}
-      productionMode=mode;$('productionMode').value=mode;
+      productionMode=mode;$('productionMode').value=mode;syncRecitationFormat();
       const only=recitationOnly();
       if(!selectedReference()){invalidateReference();showStatus(fetchStatus,'⚠️ اختر نطاقًا صالحًا للوضع الحالي ثم اجلب الآيات والتلاوة.','err');}
       $('insightModePanel').style.display=only?'none':'';
@@ -1801,10 +1833,11 @@
     });
 
     // The same validated Quran text path is used by individual production and group review.
-    async function fetchVerifiedQuranText(ref,signal,verseTexts=null){
+    async function fetchVerifiedQuranText(ref,signal,verseTexts=null,onRequest=null){
       const {s:sNum,a1,a2}=ref;
         const texts=[];
         for(let a=a1;a<=a2;a++){
+          if(onRequest)onRequest(a);
           const res=await fetch('https://api.alquran.cloud/v1/ayah/'+sNum+':'+a+'/quran-uthmani',{signal:signal});
           if(!res.ok)throw Error('تعذر جلب النص القرآني');
           const data=(await res.json()).data;
@@ -1819,37 +1852,77 @@
       return '﴿'+texts.join(' ۝ ')+'﴾';
     }
 
+    // Decode one verse at a time. Preserve exact PCM timing without a second full AudioBuffer.
+    async function assembleRecitation(ref,read,ends){
+      if(ref.a1===ref.a2)return read(ref.a1);
+      const ac=new (window.AudioContext||window.webkitAudioContext)();
+      let samples=0,channels=0,header;
+      const parts=[];
+      try{
+        for(let a=ref.a1;a<=ref.a2;a++){
+          const blob=await read(a);
+          const buf=await ac.decodeAudioData(await blob.arrayBuffer());
+          if(!channels)channels=buf.numberOfChannels;
+          if(!buf.length||!channels||buf.numberOfChannels!==channels||buf.sampleRate!==ac.sampleRate)
+            throw Error('اختلف تنسيق الصوت بين الآيات. جرّب قارئًا آخر.');
+          samples+=buf.length;
+          if(samples*channels*2+44>0xffffffff)throw Error('حجم الصوت يتجاوز سعة ملف WAV.');
+          const wav=audioBufferToWavBlob(buf);
+          if(!header)header=await wav.slice(0,44).arrayBuffer();
+          parts.push(wav.slice(44));ends.push(samples/ac.sampleRate);
+        }
+        const view=new DataView(header),size=samples*channels*2;
+        view.setUint32(4,size+36,true);view.setUint32(40,size,true);
+        return new Blob([header,...parts],{type:'audio/wav'});
+      }finally{await ac.close();}
+    }
+
     async function fetchAyahAndAudio() {
       if(exportBusy)return false;
       try{tafsirReferencePanel?.sync();}catch(e){}
       invalidateReference();
       const ref=selectedReference();
-      if(!ref){showStatus(fetchStatus,'⚠️ اختر نطاقًا صحيحًا لا يتجاوز '+rangeLimit()+' آية، دون اقتطاع تلقائي.','err');return false;}
+      if(!ref){showStatus(fetchStatus,recitationOnly()?'اختر نطاقًا صحيحًا داخل السورة.':'⚠️ اختر نطاقًا صحيحًا لا يتجاوز '+rangeLimit()+' آية، دون اقتطاع تلقائي.','err');return false;}
       const {s:sNum,a1,a2,reciter}=ref;
       const rev=fetchRevision, controller=new AbortController();
       fetchController=controller;fetchBusy=true;fetchBtn.disabled=true;
       const current=()=>rev===fetchRevision&&selectedReference()?.key===ref.key&&reciterSelect.value===reciter;
-      const timer=setTimeout(()=>controller.abort(),recitationOnly()&&a2-a1+1>7?90000:45000);
+      const only=recitationOnly();
+      let timer;
+      function requestStep(a,label){
+        if(!current()||controller.signal.aborted)throw Error('توقف الجلب.');
+        clearTimeout(timer);
+        timer=setTimeout(()=>controller.abort(),90000);
+        showStatus(fetchStatus,label+' '+(a-a1+1)+' / '+(a2-a1+1)+' …','');
+      }
+      if(!only)timer=setTimeout(()=>controller.abort(),45000);
       const firstUrl='https://everyayah.com/data/'+reciter+'/'+pad3(sNum)+pad3(a1)+'.mp3';
       directMp3Link.href=firstUrl;audioFallbackBox.style.display='grid';
       showStatus(fetchStatus,'⏳ جاري جلب نصوص الآيات والتلاوة الصوتية...','');
       try{
         const verseTexts=[],verseBoundaries=[];
-        const verifiedAyah=await fetchVerifiedQuranText(ref,controller.signal,verseTexts);
+        const verifiedAyah=await fetchVerifiedQuranText(ref,controller.signal,verseTexts,only?a=>requestStep(a,'جلب النص'):null);
         if(!current())return false;
         ayahText.value=verifiedAyah;
         verifiedText={key:ref.key,text:ayahText.value,source:'fetched'};
-        const blobs=[];
-        for(let a=a1;a<=a2;a++){
+        async function readVerse(a){
+          if(only)requestStep(a,'جلب التلاوة');
           const res=await fetch('https://everyayah.com/data/'+reciter+'/'+pad3(sNum)+pad3(a)+'.mp3',{signal:controller.signal});
           if(!res.ok)throw Error('تعذر جلب التلاوة الكاملة');
           const blob=await res.blob();
           if(!blob.size)throw Error('ملف التلاوة فارغ');
-          blobs.push(blob);
+          if(only)clearTimeout(timer);
+          return blob;
         }
-        const finalBlob=await mergeAudioBlobs(blobs,verseBoundaries);
-        const verseTimeline=blobs.length>1?makeVerseTimeline(verseTexts,verseBoundaries,ref,verifiedAyah):null;
-        if(!current()||!validText(ref))return false;
+        let finalBlob;
+        if(only)finalBlob=await assembleRecitation(ref,readVerse,verseBoundaries);
+        else{
+          const blobs=[];
+          for(let a=a1;a<=a2;a++)blobs.push(await readVerse(a));
+          finalBlob=await mergeAudioBlobs(blobs,verseBoundaries);
+        }
+        const verseTimeline=a2>a1?makeVerseTimeline(verseTexts,verseBoundaries,ref,verifiedAyah):null;
+        if(!current()||!validText(ref)||controller.signal.aborted)return false;
         ayahAudioUrl=URL.createObjectURL(finalBlob);
         verifiedRecitation={key:ref.key,reciter,source:'fetched',verseTimeline};
         audioPlayer.src=ayahAudioUrl;audioPlayer.style.display='block';
@@ -1859,7 +1932,8 @@
         if(current()){
           clearRecitation();
           if(!validText(ref)){verifiedText=null;ayahText.value='';}
-          showStatus(fetchStatus,'⚠️ لم يكتمل الجلب. التصدير موقوف. '+(validText(ref)?'ارفع تلاوة مطابقة لجميع الآيات أو أعد الجلب.':'أعد الجلب أو أكد النص اليدوي بعد مراجعته.'),'err');
+          if(only&&a2>a1)showStatus(fetchStatus,'تعذر تجهيز التلاوة كاملة. أعد الجلب أو اختر نطاقًا أقصر. لن تُصدّر تلاوة جزئية.','err');
+          else showStatus(fetchStatus,'⚠️ لم يكتمل الجلب. التصدير موقوف. '+(validText(ref)?'ارفع تلاوة مطابقة لجميع الآيات أو أعد الجلب.':'أعد الجلب أو أكد النص اليدوي بعد مراجعته.'),'err');
         }
         return false;
       }finally{
@@ -2330,9 +2404,10 @@
 
     // VIS-02: fit the full text once, keeping word positions fixed during reveal.
     function fitVideoTextLayout(context, ayah, insight, ayahBase, insightBase, showWave, only=false) {
-      const cardX=54, cardW=846, centerX=cardX+cardW/2, innerMaxW=cardW-88;
-      const safeTop=164, safeBottom=1536, maxH=safeBottom-safeTop;
-      const headerH=94, refH=62, dividerH=only?0:48, badgeH=only?0:66, waveH=showWave?70:0, padV=52;
+      const wide=only&&wideRecitation();
+      const cardX=wide?108:54, cardW=wide?1704:846, centerX=cardX+cardW/2, innerMaxW=cardW-88;
+      const safeTop=wide?54:164, safeBottom=wide?1026:1536, maxH=safeBottom-safeTop;
+      const headerH=wide?70:94, refH=wide?48:62, dividerH=only?0:48, badgeH=only?0:66, waveH=showWave?70:0, padV=wide?32:52;
       const fixedH=2*padV+headerH+refH+dividerH+badgeH+waveH+108;
       function section(text,size,weight,family,spacing) {
         const fontStr=weight+' '+size+'px '+family;
@@ -2357,7 +2432,7 @@
 
     // VIS-03: presentation-only layers. Text layout and timing remain unchanged.
     function drawCinemaAtmosphere(ctx, t, phase, th, layout, importedVideo = false) {
-      const W=1080,H=1920,cx=layout.centerX;
+      const W=ctx.canvas.width,H=ctx.canvas.height,cx=layout.centerX;
       const time=Number.isFinite(t)?Math.max(0,t):0;
       const cy=layout.cardY+layout.totalCardH/2;
       ctx.save();
@@ -2367,7 +2442,7 @@
       light.addColorStop(0,th.glow);
       light.addColorStop(1,'rgba(0,0,0,0)');
       ctx.fillStyle=light;ctx.fillRect(0,0,W,H);
-      const x2=cx+Math.cos(time*0.12+1)*150, y2=1680+Math.sin(time*0.15)*55;
+      const x2=cx+Math.cos(time*0.12+1)*150, y2=H*.875+Math.sin(time*0.15)*55;
       const warm=ctx.createRadialGradient(x2,y2,0,x2,y2,530);
       warm.addColorStop(0,'rgba(251,191,36,0.13)');
       warm.addColorStop(1,'rgba(251,191,36,0)');
@@ -2385,7 +2460,7 @@
       veil.addColorStop(1,'rgba(3,7,16,0)');
       ctx.fillStyle=veil;ctx.fillRect(0,top,W,h);
       // Keep all ornamental motion in the surrounding safe space, away from text.
-      const ornaments=[{y:Math.max(84,layout.cardY-66),r:29},{y:Math.min(1620,layout.cardY+layout.totalCardH+65),r:23}];
+      const ornaments=W>H?[]:[{y:Math.max(84,layout.cardY-66),r:29},{y:Math.min(1620,layout.cardY+layout.totalCardH+65),r:23}];
       ctx.strokeStyle=th.accent;
       ctx.lineWidth=1.6;
       for(let k=0;k<ornaments.length;k++){
@@ -2634,7 +2709,7 @@
       const page=only?recitationPage(verseTime):null;
       const displayAyah=only?page.text:ayahText.value.trim();
       if(only)ayahProg=page.progress;
-      const W = 1080, H = 1920;
+      const W = canvas.width, H = canvas.height;
       const th = THEMES[currentTheme];
       const bgMotion = resolvedBackground();
 
@@ -2709,10 +2784,10 @@
       }
 
       const refLabel = getRefString();
-      const key=JSON.stringify([only,only?displayAyah:ayahText.value,only?'':insightText.value,ayahSizeSlider.value,insightSizeSlider.value,waveToggle.checked,document.fonts.status]);
+      const key=JSON.stringify([W,H,only,only?displayAyah:ayahText.value,only?'':insightText.value,ayahSizeSlider.value,insightSizeSlider.value,waveToggle.checked,document.fonts.status]);
       if(!fitVideoTextLayout.cache || fitVideoTextLayout.cache.key!==key) {
         const layout=fitVideoTextLayout(ctx,displayAyah,insightText.value.trim(),Number(ayahSizeSlider.value)||54,Number(insightSizeSlider.value)||40,waveToggle.checked,only);
-        if(only){layout.cardY=164;layout.totalCardH=1372;}
+        if(only){layout.cardY=W>H?54:164;layout.totalCardH=W>H?972:1372;}
         fitVideoTextLayout.cache={key,value:layout};
       }
       const {cardX,cardW,centerX,innerMaxW,cardY,totalCardH,headerH,refH,dividerH,badgeH,padV,a,i}=fitVideoTextLayout.cache.value;
@@ -3094,7 +3169,7 @@
           const pages=activeVerseTimeline()?.rows.map(row=>row.text)||[ayahText.value.trim()];
           for(const text of pages){
             const layout=fitVideoTextLayout(ctx,text,'',Number(ayahSizeSlider.value)||54,Number(insightSizeSlider.value)||40,waveToggle.checked,true);
-            if(layout.a.size<36||layout.totalCardH>1372||layout.a.widest>layout.innerMaxW)throw Error('إحدى الآيات طويلة على مساحة العرض الحالية؛ أوقف التصدير حفاظًا على وضوح النص. لم تُقص أي آية.');
+            if(layout.a.size<36||layout.totalCardH>(profile.wide?972:1372)||layout.a.widest>layout.innerMaxW)throw Error('إحدى الآيات طويلة على مساحة العرض الحالية؛ أوقف التصدير حفاظًا على وضوح النص. لم تُقص أي آية.');
           }
         }
         const selectedBackground = resolvedBackground();
@@ -3126,6 +3201,15 @@
         const totalDuration = ayahDur + pauseBetween + insightDur + silentDur + tailSeconds;
         const durationError=platformDurationError(profile,totalDuration);
         if(durationError)throw Error(durationError);
+        if(profile.wide){
+          const estimate=Math.ceil(totalDuration*(4800000+128000)/8);
+          if(estimate>=0xffffffff)throw Error('الحجم المتوقع يتجاوز سعة تنسيق MP4 الحالي. اختر نطاقًا أقصر.');
+          const memory=Number(navigator.deviceMemory);
+          if(memory>0&&estimate*2>=memory*1024**3)
+            throw Error('يحتاج تجهيز الملف إلى ذاكرة كبيرة مقارنة بسعة الجهاز. اختر نطاقًا أقصر.');
+          if(!confirm('تصدير أفقي ليوتيوب · نحو '+Math.ceil(totalDuration/60)+' دقيقة · حجم تقديري '+Math.ceil(estimate/1e6)+' ميغابايت. يحتاج تجهيز الملف إلى ذاكرة إضافية. تأكد من وجود مساحة كافية وأبقِ الصفحة مفتوحة. هل تتابع؟'))
+            throw Error('ألغيت التصدير قبل بدء التسجيل.');
+        }
 
         const analyser = audioCtx.createAnalyser();
         analyser.fftSize = 64;
@@ -3165,7 +3249,16 @@
         recorder=new MediaRecorder(combinedStream,{mimeType:supportedMime,videoBitsPerSecond:4800000});
 
         const chunks = [];
-        recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+        let recordedBytes=0;
+        recorder.ondataavailable = e => {
+          if(!e.data?.size||playbackError)return;
+          recordedBytes+=e.data.size;
+          if(profile.wide&&recordedBytes>=0xffffffff){
+            playbackError=Error('تجاوز الملف سعة MP4. لم يتم تنزيل مقطع ناقص.');
+            stopRecording();return;
+          }
+          chunks.push(e.data);
+        };
         const recordingDone = new Promise(resolve => { recorder.onstop = resolve; recorder.onerror=e=>{playbackError=e.error||Error('تعذر تسجيل الفيديو');resolve();}; });
 
         if (revealMode||recOnly) drawFrame(0, 0, 'ayah', 0, 0);
@@ -3279,6 +3372,7 @@
         if(contentSafetyError()||(!recOnly&&ai03ApprovalError())||exportSnapshot()!==snapshot)throw Error('تغير محتوى الحلقة أو اعتمادها أثناء التصدير؛ لم يحفظ الفيديو.');
         // EXPORT-COMPAT-02: finalize the container locally before saving; keep encoded samples unchanged.
         let outBlob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
+        chunks.length=0;
         if(isMp4){
           showStatus(renderStatus,'⏳ جاري التحقق من مدة الفيديو وتجهيز ملف MP4 المتوافق...', 'info');
           try{
@@ -3293,7 +3387,7 @@
         if(profile.strictMp4&&!isMp4)throw Error('لم ينتج المتصفح ملف MP4 المطلوب.');
         const {s:sNum,a1,a2}=archiveItem;
         const tag = a2 > a1 ? `${a1}-${a2}` : `${a1}`;
-        const filename=recOnly?`basiirat-recitation-${sNum}-${tag}-${archiveItem.reciter}.${ext}`:`basiirat-ayah-${sNum}-${tag}.${ext}`;
+        const filename=recOnly?`basiirat-recitation-${sNum}-${tag}-${archiveItem.reciter}${profile.wide?'-16x9':''}.${ext}`:`basiirat-ayah-${sNum}-${tag}.${ext}`;
         archiveDownload(outBlob,filename,'video',profile.platforms,archiveItem);
 
         progressFill.style.width = '100%';
