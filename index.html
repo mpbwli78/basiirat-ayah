@@ -102,6 +102,7 @@
     .row-3 { display: grid; grid-template-columns: 2.2fr 1fr 1fr; gap: 8px; }
     .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .presets-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+    #pauseJob[hidden], #normalExport[hidden], #resumeJob[hidden] { display:none!important }
     .btn {
       width: 100%;
       border: none;
@@ -640,6 +641,14 @@
           <small id="platformProfileHint" style="display:block;color:var(--muted);margin:7px 0;"></small>
         <button type="button" class="btn btn-green" id="renderBtn">🎬 توليد وتحميل الفيديو جاهزاً للنشر</button>
       </div>
+      <button type="button" hidden class="btn btn-outline" id="pauseJob">إيقاف مؤقت والاحتفاظ بالتقدم</button>
+      <section id="resumeJob" hidden style="margin:10px 0;padding:12px;border:1px solid var(--gold);border-radius:12px">
+        <strong>تصدير محفوظ على هذا الجهاز</strong>
+        <p id="savedJob" aria-live="polite"></p>
+        <button type="button" class="btn btn-green" id="continueJob">استئناف</button>
+        <button type="button" class="btn btn-outline" id="discardJob">حذف التصدير المؤقت</button>
+      </section>
+      <button type="button" hidden class="btn btn-outline" id="normalExport">تسجيل عادي دون استئناف</button>
       <div class="progress-bar" id="progressBar"><div class="progress-fill" id="progressFill"></div></div>
       <div id="renderStatus" class="status"></div>
       <small id="productionWakeStatus" role="status" aria-live="polite" style="display:block;color:var(--muted);line-height:1.6"></small>
@@ -1799,6 +1808,7 @@
       const only=recitationOnly();
       if(!selectedReference()){invalidateReference();showStatus(fetchStatus,'⚠️ اختر نطاقًا صالحًا للوضع الحالي ثم اجلب الآيات والتلاوة.','err');}
       $('insightModePanel').style.display=only?'none':'';
+      $('normalExport').hidden=!only;
       $('recitationModeHint').style.display=only?'block':'none';
       $('recitationMergeLink').style.display=only?'block':'none';
       $('xInsightPanel').style.display=only?'none':'';
@@ -2403,8 +2413,7 @@
     }
 
     // VIS-02: fit the full text once, keeping word positions fixed during reveal.
-    function fitVideoTextLayout(context, ayah, insight, ayahBase, insightBase, showWave, only=false) {
-      const wide=only&&wideRecitation();
+    function fitVideoTextLayout(context, ayah, insight, ayahBase, insightBase, showWave, only=false, wide=only&&wideRecitation()) {
       const cardX=wide?108:54, cardW=wide?1704:846, centerX=cardX+cardW/2, innerMaxW=cardW-88;
       const safeTop=wide?54:164, safeBottom=wide?1026:1536, maxH=safeBottom-safeTop;
       const headerH=wide?70:94, refH=wide?48:62, dividerH=only?0:48, badgeH=only?0:66, waveH=showWave?70:0, padV=wide?32:52;
@@ -2704,28 +2713,31 @@
       c.restore();return true;
     }
 
-    function drawFrame(t, audioLevel = 0.2, activePhase = 'both', ayahProg = 1.0, insightProg = 1.0, verseTime = 0) {
-      const only=recitationOnly();if(only)activePhase='ayah';
-      const page=only?recitationPage(verseTime):null;
+    function drawFrame(t, audioLevel = 0.2, activePhase = 'both', ayahProg = 1.0, insightProg = 1.0, verseTime = 0, job=null,
+      canvas=job?.canvas||$('videoCanvas'),ctx=job?.ctx||canvas.getContext('2d')) {
+      const only=!!job||recitationOnly();if(only)activePhase='ayah';
+      const row=job?verseAtTime(job.timeline,verseTime):null;
+      const page=job?{text:row?row.text:job.item.ayahText,progress:row?Math.max(0,Math.min(1,(verseTime-row.start)/(row.end-row.start))):1}:only?recitationPage(verseTime):null;
       const displayAyah=only?page.text:ayahText.value.trim();
       if(only)ayahProg=page.progress;
       const W = canvas.width, H = canvas.height;
-      const th = THEMES[currentTheme];
-      const bgMotion = resolvedBackground();
+      const bgVideo=job?job.video:customBgVideo,bgImg=job?job.image:customBgImg;
+      const th = THEMES[job?.theme??currentTheme];
+      const bgMotion = job?.scene??resolvedBackground();
 
-      if (customBgVideo && customBgVideo.readyState >= 2) {
-        const scale = Math.max(W / customBgVideo.videoWidth, H / customBgVideo.videoHeight);
-        const iw = customBgVideo.videoWidth * scale;
-        const ih = customBgVideo.videoHeight * scale;
-        ctx.drawImage(customBgVideo, (W - iw) / 2, (H - ih) / 2, iw, ih);
+      if (bgVideo && bgVideo.readyState >= 2) {
+        const scale = Math.max(W / bgVideo.videoWidth, H / bgVideo.videoHeight);
+        const iw = bgVideo.videoWidth * scale;
+        const ih = bgVideo.videoHeight * scale;
+        ctx.drawImage(bgVideo, (W - iw) / 2, (H - ih) / 2, iw, ih);
         ctx.fillStyle = 'rgba(5, 8, 17, 0.36)';
         ctx.fillRect(0, 0, W, H);
-      } else if (customBgImg) {
+      } else if (bgImg) {
         const zoom = 1 + Math.sin(t * 0.25) * 0.035;
-        const scale = Math.max(W / customBgImg.width, H / customBgImg.height) * zoom;
-        const iw = customBgImg.width * scale;
-        const ih = customBgImg.height * scale;
-        ctx.drawImage(customBgImg, (W - iw) / 2, (H - ih) / 2, iw, ih);
+        const scale = Math.max(W / bgImg.width, H / bgImg.height) * zoom;
+        const iw = bgImg.width * scale;
+        const ih = bgImg.height * scale;
+        ctx.drawImage(bgImg, (W - iw) / 2, (H - ih) / 2, iw, ih);
         ctx.fillStyle = 'rgba(5, 8, 17, 0.36)';
         ctx.fillRect(0, 0, W, H);
       } else if (Object.prototype.hasOwnProperty.call(PHOTO_SCENES,bgMotion)) {
@@ -2783,10 +2795,10 @@
         }
       }
 
-      const refLabel = getRefString();
-      const key=JSON.stringify([W,H,only,only?displayAyah:ayahText.value,only?'':insightText.value,ayahSizeSlider.value,insightSizeSlider.value,waveToggle.checked,document.fonts.status]);
+      const refLabel = job?.label??getRefString();
+      const key=JSON.stringify([W,H,only,only?displayAyah:ayahText.value,only?'':insightText.value,(job?.size??ayahSizeSlider.value),insightSizeSlider.value,(job?.wave??waveToggle.checked),document.fonts.status]);
       if(!fitVideoTextLayout.cache || fitVideoTextLayout.cache.key!==key) {
-        const layout=fitVideoTextLayout(ctx,displayAyah,insightText.value.trim(),Number(ayahSizeSlider.value)||54,Number(insightSizeSlider.value)||40,waveToggle.checked,only);
+        const layout=fitVideoTextLayout(ctx,displayAyah,insightText.value.trim(),Number((job?.size??ayahSizeSlider.value))||54,Number(insightSizeSlider.value)||40,(job?.wave??waveToggle.checked),only,only&&W>H);
         if(only){layout.cardY=W>H?54:164;layout.totalCardH=W>H?972:1372;}
         fitVideoTextLayout.cache={key,value:layout};
       }
@@ -2794,8 +2806,8 @@
       const {size:ayahFontSize,fontStr:ayahFontStr,linesData:ayahLinesData,lineH:ayahLineH}=a;
       const {size:insightFontSize,fontStr:insightFontStr,linesData:insightLinesData,lineH:insightLineH}=i;
 
-      if (cinemaStyleSelect.value === 'cinema') {
-        drawCinemaAtmosphere(ctx,t,activePhase,th,fitVideoTextLayout.cache.value,Boolean(customBgVideo && customBgVideo.readyState >= 2));
+      if ((job?.cinema??cinemaStyleSelect.value) === 'cinema') {
+        drawCinemaAtmosphere(ctx,t,activePhase,th,fitVideoTextLayout.cache.value,Boolean(bgVideo && bgVideo.readyState >= 2));
         drawCinemaAccent(ctx,t,activePhase,ayahProg,insightProg,th,fitVideoTextLayout.cache.value);
       } else {
         ctx.save();
@@ -2819,18 +2831,18 @@
 
       ctx.font = '800 33px "Cairo", sans-serif';
       ctx.fillStyle = th.accent;
-      ctx.fillText(brandFooterInput.value.trim() || '۞  بَصِيرَةُ آيَة  ۞', centerX, curY + 28, innerMaxW);
+      ctx.fillText((job?.brand??brandFooterInput.value).trim() || '۞  بَصِيرَةُ آيَة  ۞', centerX, curY + 28, innerMaxW);
       curY += headerH;
 
       const animMode = only?'static':textAnimSelect.value;
-      if(only){const refTop=cardY+totalCardH-padV-108-(waveToggle.checked?70:0)-refH;curY+=Math.max(0,(refTop-curY-a.height)/2);}
+      if(only){const refTop=cardY+totalCardH-padV-108-((job?.wave??waveToggle.checked)?70:0)-refH;curY+=Math.max(0,(refTop-curY-a.height)/2);}
       const isAyahActive = (activePhase === 'ayah' || activePhase === 'both');
       drawAnimatedArabicLines(
         ctx, ayahLinesData, centerX, curY, ayahLineH, ayahFontSize, ayahFontStr,
         animMode, ayahProg, only?'#fde047':'#ffffff', '#fde047', isAyahActive
       );
       curY += ayahLinesData.lines.length * ayahLineH;
-      if(only)curY=cardY+totalCardH-padV-108-(waveToggle.checked?70:0)-refH;
+      if(only)curY=cardY+totalCardH-padV-108-((job?.wave??waveToggle.checked)?70:0)-refH;
 
       ctx.font = '700 30px "Cairo", sans-serif';
       ctx.fillStyle = '#cbd5e1';
@@ -2861,7 +2873,7 @@
       curY += insightLinesData.lines.length * insightLineH;
       }
 
-      if (waveToggle.checked) {
+      if ((job?.wave??waveToggle.checked)) {
         curY += 22;
         const bars = 29;
         const barW = 7;
@@ -2885,7 +2897,7 @@
       if(!only){ctx.fillText(ai03Source(),centerX,creditY,innerMaxW);
       ctx.fillText('مركز تفسير للدراسات القرآنية · CC BY 4.0',centerX,creditY+32,innerMaxW);}
       ctx.fillStyle=th.accent;ctx.font='700 25px "Cairo", sans-serif';
-      ctx.fillText('تلاوة: '+ai03Reader(),centerX,creditY+65,innerMaxW);ctx.restore();
+      ctx.fillText('تلاوة: '+(job?.reader??ai03Reader()),centerX,creditY+65,innerMaxW);ctx.restore();
     }
 
     testAnimBtn.addEventListener('click', () => {
@@ -3407,7 +3419,7 @@
       }
     }
 
-    renderBtn.addEventListener('click',()=>{if(!batchBusy)renderAndDownload();});
+    renderBtn.addEventListener('click',()=>{if(!batchBusy)(window.startStudioExport||renderAndDownload)();});
 
     async function copyText(txt, label) {
       const only=recitationOnly();const check=only?contentSafetyError():await ai03Ready();if(only!==recitationOnly())return;if(check){showStatus(copyStatus,'⚠️ '+check,'err');return;}
@@ -4154,5 +4166,9 @@
     });
 
   </script>
+  <script src="./direct-mp4.js"></script>
+  <script src="./codec.js"></script>
+  <script src="./checkpoint.js"></script>
+  <script src="./recitation-export.js"></script>
 </body>
 </html>
