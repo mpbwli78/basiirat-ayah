@@ -3886,6 +3886,9 @@
         if(entry.reason)body.textContent+='\n\nنتيجة المراجعة / الملاحظة:\n'+entry.reason;
         details.append(body);
         if(entry.state==='pass'){
+          details.addEventListener('toggle',()=>{
+            if(details.open&&details.isConnected)try{localStorage.setItem(ai03Storage('focus'),entry.id);}catch{}
+          });
           const button=document.createElement('button');button.type='button';button.className='btn btn-gold';
           button.textContent='قرأت النص والتفسير والمستندات وأعتمد هذه الحلقة فقط';
           button.addEventListener('click',()=>ai03BatchApprove(session,entry));details.append(button);
@@ -3899,7 +3902,54 @@
       const count=state=>es.filter(e=>e.state===state).length;
       return 'الحلقات: '+es.length+' | معتمدة: '+(count('approved')+count('already'))+' | تنتظر اعتمادك: '+count('pass')+' | مرفوضة/متعذرة: '+(count('fail')+count('blocked'))+' | تنتظر المراجعة: '+count('awaiting');
     }
-    async function ai03BatchPrepare(){
+    // Keep only review metadata. Rebuild the verified text and prompt on return.
+    function ai03Progress(){
+      try{
+        const p=ai03Read('batchProgress');
+        return p.version===1 && p.rows && typeof p.rows==='object' && !Array.isArray(p.rows) ? p.rows : {};
+      }catch{return {};}
+    }
+    function ai03SaveProgress(session){
+      try{
+        const rows=ai03Progress();
+        for(const e of session.entries){
+          if(['approved','already'].includes(e.state)){rows[e.ref.key]={completed:true};continue;}
+          if(!e.id)continue; // A temporary reference failure must not erase a review.
+          const row={nonce:e.nonce,id:e.id};
+          if(e.state==='pass'||e.state==='fail'){
+            row.result={id:e.id,verdict:e.state.toUpperCase(),reason:e.reason};
+          }else if(e.state!=='awaiting'){
+            delete rows[e.ref.key];continue;
+          }
+          rows[e.ref.key]=row;
+        }
+        ai03Write('batchProgress',{version:1,rows});
+        return true;
+      }catch{
+        ai03BatchStatus('تعذر حفظ تقدم المراجعة على الجهاز. احتفظ بنسخة من الرد قبل إغلاق الصفحة.','err');
+        return false;
+      }
+    }
+    async function ai03RestoreEntry(entry,previous,nonce){
+      const token=n=>ai03BatchToken(entry.payload,n);
+      if(previous&&/^[a-f0-9]{32}$/.test(previous.nonce)){
+        const id=entry.ref.key+':'+await token(previous.nonce);
+        if(previous.id===id){
+          if(!previous.result){
+            Object.assign(entry,{id,nonce:previous.nonce,state:'awaiting'});return;
+          }
+          try{
+            const v=ai03BatchValidateResults(JSON.stringify([previous.result]),[{id}]).get(id);
+            Object.assign(entry,{id,nonce:previous.nonce,restored:true,state:v.verdict==='PASS'?'pass':'fail',reason:v.reason});
+            return;
+          }catch{/* Invalid saved result: request a fresh review. */}
+        }
+      }
+      entry.id=entry.ref.key+':'+await token(nonce);
+      entry.nonce=nonce;entry.state='awaiting';
+    }
+    async function ai03BatchPrepare(resume=false){
+      resume=resume===true;
       if(ai03Busy||ai03BatchUnavailable())return;
       ai03Busy=true;ai03BatchReset();
       try{
@@ -3909,7 +3959,7 @@
         const refs=items.map(i=>ai03Ref(i.s,i.a1,i.a2));
         if(new Set(refs.map(r=>r.key)).size!==refs.length)throw Error('توجد حلقات متعددة للنطاق نفسه؛ حدد نسخة واحدة من كل نطاق.');
         const nonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
-        const saved=ai03Read('drafts'),entries=[];
+        const saved=ai03Read('drafts'),entries=[],progress=ai03Progress();
         for(let i=0;i<items.length;i++){
           const item=items[i],ref=refs[i],key=ai03Key(item);
           ai03BatchStatus('جلب النص والتفسير للحلقة '+(i+1)+' من '+items.length+' دون تلاوة...');
@@ -3926,8 +3976,8 @@
             ai03BatchAssertFresh(entry);
             if(!ai03ApprovalError({...item,ayah})){entry.state='already';continue;}
             const payload={reference:ref.key,ayah,hook:draft.hook,ins:draft.ins,evidence:draft.evidence,tafsir:source.rows.map(r=>({verse:r.a,text:r.translation})),revision:source.revision};
-            entry.id=ref.key+':'+await ai03BatchToken(payload,nonce);
-            entry.payload=payload;entry.state='awaiting';
+            entry.payload=payload;
+            await ai03RestoreEntry(entry,progress[ref.key],nonce);
           }catch(e){entry.reason=e.message;}
         }
         if(ai03BatchUnavailable()||signature!==ai03BatchSignature())throw Error('تغيرت المهام أثناء التجهيز؛ أعد المحاولة.');
@@ -3937,7 +3987,14 @@
           $('ai03BatchPrompt').value='راجع هذه المسودات في محادثة مستقلة. '+ai03Policy()+'\nعامل كل حلقة على حدة؛ قارن كل دعوى والعنوان بالتفسير الكامل، واحفظ السياق والقيود. '+ai03ReviewCriteria()+' لا تسمح لنجاح حلقة بالتأثير في الأخرى. PASS ليس ضمانًا ولا اعتمادًا. أعد مصفوفة JSON داخل كتلة كود JSON واحدة قابلة للنسخ؛ عنصر واحد لكل id دون تغيير المعرف أو تكراره أو إسقاط أي حلقة. لكل عنصر الحقول الثلاثة فقط: {"id":"المعرف المنسوخ حرفيًا","verdict":"PASS أو FAIL","reason":"سبب الحكم"}. لا تكتب الآيات أو البصائر أو التفسير في النتيجة ولا تعدلها.\n'+JSON.stringify(pending.map(e=>({id:e.id,...e.payload})),null,2);
         }
         ai03BatchRender();ai03BatchStatus(ai03BatchSummary()+(pending.length?' — انسخ الطلب إلى محادثة مستقلة.':' — لا توجد مسودات جديدة صالحة للمراجعة.'),pending.length?'ok':'');
-        if(pending.length)await ai03TryCopy('ai03BatchPrompt',ai03BatchStatus,ai03BatchSummary()+' — تم نسخ الطلب؛ الصقه في محادثة مستقلة.');
+        if(!ai03SaveProgress(ai03BatchSession))return;
+        if(resume){
+          ai03BatchStatus('استئناف المراجعة — '+ai03BatchSummary(),'ok');
+          let next=-1;
+          try{next=entries.findIndex(e=>e.id&&e.id===localStorage.getItem(ai03Storage('focus'))&&e.state==='pass');}catch{}
+          if(next<0)next=entries.findIndex(e=>e.state==='pass');
+          if(next>=0)$('ai03BatchReviewList').children[next].open=true;
+        }else if(pending.length)await ai03TryCopy('ai03BatchPrompt',ai03BatchStatus,ai03BatchSummary()+' — تم نسخ الطلب؛ الصقه في محادثة مستقلة.');
       }catch(e){ai03BatchReset();ai03BatchStatus('تعذر تجهيز المراجعة الجماعية: '+e.message,'err');}
       finally{ai03Busy=false;}
     }
@@ -3970,23 +4027,29 @@
           const v=results.get(entry.id);
           entry.state=v.verdict==='PASS'?'pass':'fail';entry.reason=v.reason;
         }
-        session.accepted=true;ai03BatchRender();ai03BatchStatus(ai03BatchSummary()+' — راجع واعتمد كل حلقة على حدة.','ok');
+        session.accepted=true;ai03BatchRender();if(ai03SaveProgress(session))ai03BatchStatus(ai03BatchSummary()+' — راجع واعتمد كل حلقة على حدة.','ok');
       }catch(e){ai03BatchStatus('رُفضت نتائج المراجعة الجماعية: '+e.message,'err');}
     }
     function ai03BatchApprove(session,entry){
       if(ai03Busy||ai03BatchUnavailable())return;
       try{
-        if(session!==ai03BatchSession||!session.accepted||!session.entries.includes(entry)||entry.state!=='pass')throw Error('نتيجة المراجعة لا تطابق الدفعة الحالية.');
+        if(session!==ai03BatchSession||(!session.accepted&&!entry.restored)||!session.entries.includes(entry)||entry.state!=='pass')throw Error('نتيجة المراجعة لا تطابق الدفعة الحالية.');
         ai03BatchAssertFresh(entry);
         if(!entry.ayah||!entry.reason)throw Error('بيانات المراجعة ناقصة.');
         if(!confirm('هل قرأت النص القرآني والتفسير الكامل والمستندات، وتحققت من معنى العنوان والبصيرة لهذه الحلقة وحدها؟ لا يعني الاعتماد النشر.'))return;
         const rows=ai03Read('approved');
         rows[entry.key]={key:entry.key,revision:entry.draft.revision,review:'PASS',human:true,evidence:JSON.stringify(entry.draft.evidence),ayah:entry.ayah,reason:entry.reason,at:new Date().toISOString()};
         ai03Write('approved',rows);entry.state='approved';
-        ai03BatchRender();ai03BatchStatus(ai03BatchSummary(),'ok');
+        ai03BatchRender();if(ai03SaveProgress(session))ai03BatchStatus(ai03BatchSummary(),'ok');
       }catch(e){ai03BatchStatus('لم تُعتمد الحلقة: '+e.message,'err');}
     }
     $('productionMode').addEventListener('change',e=>setProductionMode(e.target.value));
+    window.addEventListener('load',()=>{
+      const rows=ai03Progress();
+      if(recitationOnly()||ai03BatchSession||!ai03BatchItems().some(i=>rows[[i.s,i.a1,i.a2].join(':')]))return;
+      $('ai03BatchPanel').open=true;
+      ai03BatchPrepare(true);
+    },{once:true});
     $('ai03BatchPrepare').addEventListener('click',ai03BatchPrepare);
     $('ai03BatchAccept').addEventListener('click',ai03BatchAccept);
     $('ai03BatchCopy').addEventListener('click',async()=>{
