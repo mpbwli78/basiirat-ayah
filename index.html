@@ -1334,8 +1334,17 @@
           try{
             if(!validBatchRow(item))error='مرجع أو نص الحلقة غير صالح';
             else if(!await applyBatchItem(item))error=fetchStatus.textContent||'تعذر جلب المحتوى';
-            else if(!await renderAndDownload())error=renderStatus.textContent||'تعذر التصدير';
-            else ok=true;
+            else {
+              const result=await renderAndDownload();
+              if(result===null){
+                item.state='pending';
+                item.detail='توقف قبل التسجيل لمراجعة المدة';
+                if(!saveBatchItems(items))showStatus(renderStatus,'تعذر حفظ حالة الدفعة بعد الرجوع. تحقق من القائمة.','err');
+                return;
+              }
+              if(!result)error=renderStatus.textContent||'تعذر التصدير';
+              else ok=true;
+            }
           }catch(e){error=e.message||'تعذر الإنتاج';}
           item.state=ok?'exported':'failed';
           item.detail=ok?'تم طلب التنزيل':error;
@@ -3222,6 +3231,20 @@
         const totalDuration = ayahDur + pauseBetween + insightDur + silentDur + tailSeconds;
         const durationError=platformDurationError(profile,totalDuration);
         if(durationError)throw Error(durationError);
+        if(!recOnly && totalDuration>=59){
+          const refLabel='سورة '+SURAHS[archiveItem.s-1][0]+' ('+archiveItem.a1+(archiveItem.a2!==archiveItem.a1?'–'+archiveItem.a2:'')+')';
+          const note=profile.platforms.includes('youtube')
+            ? 'قد يُحظر المقطع على YouTube Shorts إذا تجاوز دقيقة وكانت عليه مطالبة Content ID نشطة.'
+            : 'قد تتجاوز المدة النهائية دقيقة.';
+          const message='تنبيه قبل التصدير — '+refLabel+'\nالمدة المتوقعة نحو '+Math.ceil(totalDuration)+' ثانية. '+note+
+            '\nحسنًا لمتابعة التصدير، أو إلغاء للرجوع وتغيير القارئ أو الإعدادات.'+
+            (batchBusy?'\nالإلغاء يوقف الدفعة ويحفظ ما أُنجز.':'');
+          if(!confirm(message)){
+            progressBar.style.display='none';
+            showStatus(renderStatus,'توقف التصدير قبل التسجيل لمراجعة مدة '+refLabel+'، نحو '+Math.ceil(totalDuration)+' ثانية.','');
+            return null;
+          }
+        }
         if(profile.wide){
           const estimate=Math.ceil(totalDuration*(4800000+128000)/8);
           if(estimate>=0xffffffff)throw Error('الحجم المتوقع يتجاوز سعة تنسيق MP4 الحالي. اختر نطاقًا أقصر.');
