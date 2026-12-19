@@ -666,6 +666,14 @@
         </div>
         <label>بيانات النشر حسب المنصة (تتحدث تلقائياً):</label>
         <select id="metadataPlatform" aria-label="منصة بيانات النشر"><option value="youtube">YouTube Shorts</option><option value="facebook">Facebook Reels</option><option value="tiktok">TikTok</option><option value="x">X</option></select>
+        <div id="episodePublishing" hidden>
+          <label for="publishNumber">رقم الحلقة في السلسلة</label>
+          <input id="publishNumber" type="text" inputmode="numeric" maxlength="6" placeholder="أدخل رقم الحلقة">
+          <small id="numberNotice" role="status"></small>
+          <label for="publishTrends">وسوم رائجة للمنصة المختارة (اختياري)</label>
+          <input id="publishTrends" type="text" maxlength="84" placeholder="#وسم_مرتبط_بالحلقة">
+          <small>أضف حتى وسمين بعد التحقق من رواجهما وارتباطهما بالحلقة. تُحفظ الأرقام على هذا المتصفح، والوسوم لهذه الجلسة فقط.</small>
+        </div>
         <div class="seo-box" id="seoPreview"></div>
         <div class="row-2">
           <button type="button" class="btn btn-outline" id="copyTitleBtn">📋 نسخ العنوان فقط</button>
@@ -910,6 +918,78 @@
       const chars=Array.from(String(value||'').replace(/\s+/g,' ').trim());
       return chars.length<=max?chars.join(''):chars.slice(0,max-1).join('').trimEnd()+'…';
     }
+    // Publication metadata only. The series has its own numbering, independent of queue order.
+    const seriesStorage='basiirat_publication_numbers_v1';
+    const seriesSeed=Object.fromEntries(['2:14:16','2:17:18','2:19:20','2:21:22','2:23:24','2:25:25','2:26:27','2:28:29','2:30:31','2:32:33','2:34:36','2:37:39'].map((key,i)=>[key,i+10]));
+    const sessionTags=new Map();
+    function seriesNumbers(){
+      const nums={...seriesSeed};
+      try{
+        const saved=JSON.parse(localStorage.getItem(seriesStorage)||'{}');
+        for(const [k,n] of Object.entries(saved)){
+          if(/^\d+:\d+:\d+$/.test(k)&&Number.isInteger(n)&&n>0&&n<=999999)nums[k]=n;
+        }
+      }catch{}
+      return nums;
+    }
+    function saveSeriesNumber(key,n){
+      const nums=seriesNumbers();
+      if(Object.entries(nums).some(([k,v])=>k!==key&&v===n))return 'هذا الرقم مستخدم لحلقة أخرى.';
+      nums[key]=n;
+      try{localStorage.setItem(seriesStorage,JSON.stringify(nums));return '';}
+      catch{return 'تعذر حفظ الرقم على هذا المتصفح.';}
+    }
+    function numberNextBatch(items){
+      const nums=seriesNumbers();
+      let last=Math.max(...Object.values(nums));
+      const [s,,end]=Object.keys(nums).find(k=>nums[k]===last).split(':').map(Number);
+      let prev={s,a2:end};
+      for(const row of items){
+        const key=[row.s,row.a1,row.a2].join(':');
+        if(nums[key])continue;
+        const next=row.s===prev.s&&row.a1===prev.a2+1;
+        const nextSurah=row.s===prev.s+1&&row.a1===1&&prev.a2===SURAHS[prev.s-1]?.[1];
+        if(!(next||nextSurah)||last>=999999)break;
+        if(saveSeriesNumber(key,last+1))break;
+        nums[key]=++last;prev=row;
+      }
+    }
+    function syncEpisodeFields(platform){
+      const r=selectedReference(),box=$('episodePublishing');
+      box.hidden=recitationOnly()||!r;
+      if(box.hidden)return;
+      const field=$('publishNumber'),tags=$('publishTrends');
+      field.dataset.ref=r.key;
+      field.value=seriesNumbers()[r.key]||'';
+      $('numberNotice').textContent=field.value?'':'أدخل الرقم إذا رغبت في تضمينه في بيانات النشر.';
+      tags.dataset.id=r.key+':'+platform;
+      tags.value=sessionTags.get(tags.dataset.id)||'';
+    }
+    $('publishNumber').addEventListener('change',function(){
+      const key=this.dataset.ref;
+      if(recitationOnly()||selectedReference()?.key!==key)return;
+      const digits=this.value.trim().replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632));
+      const error=/^[1-9]\d{0,5}$/.test(digits)?saveSeriesNumber(key,Number(digits)):'أدخل رقمًا صحيحًا أكبر من صفر.';
+      updateSEO();
+      if(error)$('numberNotice').textContent=error+' بقي الرقم السابق.';
+    });
+    $('publishTrends').addEventListener('input',function(){
+      sessionTags.set(this.dataset.id,this.value);
+      const pos=this.selectionStart;
+      updateSEO();
+      this.setSelectionRange(pos,pos);
+    });
+    function publicationTag(text){
+      return String(text||'').trim().replace(/\s+/g,'_').replace(/[^\p{L}\p{N}_]/gu,'').slice(0,40);
+    }
+    function topicTag(hook){
+      const topics=[
+        [/المثل|الأمثال/,'أمثال_القرآن'],[/التوبة|توبة/,'التوبة'],[/إبليس|تكبّر/,'الكبر'],
+        [/الملائكة/,'الملائكة'],[/آدم/,'آدم'],[/قدرة الله/,'قدرة_الله'],[/نعيم|الجنة/,'نعيم_الجنة'],
+        [/التحدي بالإتيان/,'إعجاز_القرآن'],[/عبادة الله/,'عبادة_الله'],[/المنافقين/,'المنافقون']
+      ];
+      return topics.find(([re])=>re.test(hook))?.[1]||'تدبر';
+    }
     function buildPlatformMetadata(platform){
       const ref=getRefString(),sName=SURAHS[Number(surahSelect.value)-1]?.[0]||'غير_محددة';
       if(recitationOnly()){
@@ -928,28 +1008,55 @@
           follow+' وشارك المقطع مع من تحب.\n\n'+tags;
         return {title,desc};
       }
-      const hook=String(currentTitleHook||'بصيرة قرآنية').trim();
-      const suffixTitle=' | بصيرة آية';
-      let titleHook=clipLabel(hook,100-suffixTitle.length);
-      while(titleHook.length+suffixTitle.length>100)titleHook=clipLabel(titleHook,Array.from(titleHook).length-1);
-      const title=titleHook+suffixTitle;
-      const tags='#بصيرة_آية #القرآن_الكريم #تدبر';
-      const credit='\n\n'+ai03Attribution()+'\nتلاوة: '+ai03Reader();
-      const body=ayahText.value.trim()+' '+ref+'\n\nبصيرة الآية:\n'+insightText.value.trim()+credit;
+      const r=selectedReference();
+      if(!r)return {title:'',desc:'اختر نطاقًا صحيحًا لتجهيز بيانات النشر.'};
+      const hook=String(currentTitleHook||'بصيرة قرآنية').trim().replace(/\s+/g,' ');
+      const num=seriesNumbers()[r.key],episode=num?'الحلقة '+num:'';
+      const suffix=' | بصيرة آية'+(num?' #'+num:'');
+      let shortHook=clipLabel(hook,100-suffix.length);
+      while(shortHook.length+suffix.length>100)shortHook=clipLabel(shortHook,Array.from(shortHook).length-1);
+      const title=shortHook+suffix;
+      const reader=ai03Reader(),topic=topicTag(hook);
+      const extras=(sessionTags.get(r.key+':'+platform)||'').split(/[\s#,،]+/u)
+        .filter(v=>/^[\p{L}\p{N}_]+$/u.test(v)&&/\p{L}/u.test(v)&&Array.from(v).length<=40).slice(0,2);
+      const tags=['بصيرة_آية','القرآن_الكريم','سورة_'+publicationTag(sName),topic,...extras];
       if(platform==='x'){
-        const suffix='\n'+ref+'\n'+ai03Source()+'\n#بصيرة_آية #القرآن_الكريم';
-        const post=clipLabel(hook,Math.max(1,140-Array.from(suffix).length))+suffix;
-        return {title:clipLabel(hook,100),desc:post};
+        const fixed=[episode,ref,ai03Source()].filter(Boolean).join('\n');
+        let tail='\n'+fixed+'\n#بصيرة_آية';
+        for(const tag of new Set([...extras,topic,'القرآن_الكريم'])){
+          if(tag!=='بصيرة_آية'&&tail.length+tag.length+2<=105)tail+=' #'+tag;
+        }
+        return {title,desc:clipLabel(hook,140-tail.length)+tail};
       }
-      if(platform==='tiktok')return {title:clipLabel(hook,100),desc:hook+'\n'+ref+'\n'+insightText.value.trim()+credit+'\n'+tags+' #تلاوة'};
-      if(platform==='facebook')return {title,desc:hook+'\n\n'+body+'\n\nتابع «بصيرة آية» للمزيد.\n'+tags};
-      return {title,desc:body+'\n\nاشترك في قناة «بصيرة آية» لتصلك بصيرة قرآنية يومية قصيرة تلامس القلب.\n\n#بصيرة_آية #القرآن_الكريم #سورة_'+sName.replace(/\s+/g,'_')+' #تلاوات_خاشعة #تدبر #Shorts'};
+      if(reader)tags.push(publicationTag(reader));
+      if(platform==='youtube')tags.push('Shorts');
+      const range=r.a1===r.a2?'الآية '+r.a1:(r.a2===r.a1+1?'الآيتان ':'الآيات ')+r.a1+'–'+r.a2;
+      const questions=new Map([
+        ['خسارة المنافقين باستبدال الإيمان بالكفر','كيف خسر المنافقون تجارتهم؟'],
+        ['المثل الناري للمنافقين','كيف صوّر القرآن حال المنافقين في المثل الناري؟'],
+        ['المثل المائي للمنافقين','كيف صوّر القرآن حال المنافقين في المثل المائي؟'],
+        ['عبادة الله وحده وتقوى عذابه','كيف يتقي الإنسان عذاب الله؟'],
+        ['التحدي بالإتيان بسورة واحدة','بماذا تحدّى الله المعاندين الذين شكّوا في القرآن؟'],
+        ['نعيم دائم لا ينقطع','بماذا بشّر الله المؤمنين الذين يعملون الصالحات؟'],
+        ['الهداية والضلال في الأمثال','كيف يختلف موقف الناس من الأمثال التي يضربها الله؟'],
+        ['دلائل قدرة الله في أنفسكم','ما دلائل قدرة الله في أنفسنا؟'],
+        ['منزلة آدم وتعليمه أسماء الأشياء','ماذا علّم الله آدم عليه السلام لبيان منزلته؟'],
+        ['اعتراف الملائكة بفضل الله عليهم','كيف أقرّت الملائكة بفضل الله عليهم في العلم؟'],
+        ['امتثال الملائكة وتكبّر إبليس','كيف استجابت الملائكة لأمر الله بالسجود لآدم، ولماذا امتنع إبليس؟'],
+        ['قبول توبة آدم ورحمة الله','كيف تجلّت رحمة الله في قبول توبة آدم عليه السلام؟']
+      ]);
+      const opening=questions.get(hook)||(/[؟?]$/.test(hook)?hook:'تأمّل في سورة '+sName+' معنى «'+hook+'».');
+      const lines=[opening,'📖 سورة '+sName+' | '+range,reader?'🎙️ تلاوة الشيخ '+reader:'',episode?'🎬 '+episode:''];
+      const follow=platform==='youtube'?'اشترك في قناة «بصيرة آية» لتتابع السلسلة.':'تابع «بصيرة آية» وشارك المقطع مع من تحب.';
+      const hashtags=[...new Set(tags.filter(Boolean))].map(tag=>'#'+tag).join(' ');
+      return {title,desc:lines.filter(Boolean).join('\n')+'\n\n'+ai03Attribution()+'\n\n'+follow+'\n\n'+hashtags};
     }
     function updateSEO(){
       const profile=exportProfile(),p=metadataPlatform.value;
       $('youtubePlatformLabel').textContent=recitationOnly()?'YouTube (حتى 5 دقائق عند اختياره وحده)':'YouTube Shorts';
       metadataPlatform.querySelector('option[value="youtube"]').textContent=recitationOnly()?'YouTube':'YouTube Shorts';
       platformProfileHint.textContent=profile.wide?'يوتيوب فقط · 1920×1080 · 30 إطارًا/ثانية · MP4. اترك الشاشة مفتوحة أثناء التسجيل. تأكد من المساحة المتاحة قبل بدء التصدير.':profile.platforms.length?'ملف واحد · '+profile.width+'×'+profile.height+' · 30 إطار/ثانية · حد إعداد التصدير '+profile.max+' ثانية · MP4، H.264/AAC عند دعم الجهاز. الحد 180 ثانية لـ Facebook/TikTok اختيار محافظ داخل التطبيق؛ تحقق من حدود حسابك.':'اختر منصة فيديو واحدة على الأقل، أو استخدم خيار صورة X المستقل.';
+      syncEpisodeFields(p);
       const data=buildPlatformMetadata(p);
       seoPreview.textContent='📌 '+(recitationOnly()&&p==='youtube'?'YouTube':PLATFORM_RULES[p].label)+'\nالعنوان:\n'+data.title+'\n\nالوصف / نص المنشور:\n'+data.desc;
       return data;
@@ -1286,6 +1393,8 @@
       try{migrateBatchArchive(readStoredBatch());}catch(e){showStatus(renderStatus,'⚠️ تعذر حفظ الأرشيف؛ لم تُستبدل القائمة.','err');return;}
       const updated=reconcileBatchArchive(preserveBatchProgress(items,getBatchItems()));
       if(!saveBatchItems(updated))return;
+      numberNextBatch(updated);
+      updateSEO();
       const reviewStaged=ai03BatchStaged;
       ai03BatchStaged=false;ai03BatchReset();
       $('ai03SaveAndReview').style.display='none';
