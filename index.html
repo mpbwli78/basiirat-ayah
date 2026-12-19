@@ -320,11 +320,11 @@
 
     <div class="card">
       <details id="archiveDetails">
-        <summary style="cursor:pointer;color:var(--gold);font-weight:800;">أرشيف المحتوى المنجز <span id="archiveCount"></span></summary>
+        <summary style="cursor:pointer;color:var(--gold);font-weight:800;">سجل النشر وأرشيف المحتوى المنجز <span id="archiveCount"></span></summary>
         <small style="display:block;margin:8px 0;">سجل محلي للفيديو وصورة X. التصدير لا يعني النشر؛ سجل النشر لكل منصة يدويًا بعد التحقق. احتفظ بالملفات المنزلة وصدّر نسخة JSON لحماية السجل.</small>
         <div id="archiveStatus" class="status" role="status"></div>
         <div id="publicationSummary" role="status" style="font-size:12px;margin:8px 0;"></div>
-        <input id="archiveSearch" type="search" placeholder="بحث بالسورة أو العنوان أو البصيرة" aria-label="بحث الأرشيف">
+        <input id="archiveSearch" type="search" placeholder="بحث برقم الحلقة أو السورة أو العنوان أو البصيرة" aria-label="بحث الأرشيف">
         <div id="archiveList" class="queue-list"></div>
       </details>
     </div>
@@ -651,6 +651,13 @@
       <button type="button" hidden class="btn btn-outline" id="normalExport">تسجيل عادي دون استئناف</button>
       <div class="progress-bar" id="progressBar"><div class="progress-fill" id="progressFill"></div></div>
       <div id="renderStatus" class="status"></div>
+      <section id="insightVideoCard" hidden style="margin:12px 0;padding:12px;border:1px solid var(--gold);border-radius:14px">
+        <strong>آخر فيديو مكتمل للبصائر على هذا الجهاز</strong>
+        <p id="insightVideoLabel" style="overflow-wrap:anywhere"></p>
+        <button type="button" class="btn btn-green" id="downloadInsightAgain">تنزيل الفيديو المكتمل مجددًا</button>
+        <button type="button" class="btn btn-outline" id="removeInsightVideo" style="margin-top:8px">حذف النسخة المؤقتة</button>
+      </section>
+      <div id="insightVideoNotice" role="status" aria-live="polite"></div>
       <small id="productionWakeStatus" role="status" aria-live="polite" style="display:block;color:var(--muted);line-height:1.6"></small>
       <div id="recitationMergeLink" style="display:none;margin-top:10px"><a class="btn btn-outline" href="./long-video-test.html" style="text-decoration:none">تجربة دمج ثلاثة مقاطع تلاوة MP4</a><small style="color:var(--muted)">صفحة تجريبية مستقلة؛ لا تنشر الملف الناتج قبل مراجعة التشغيل.</small></div>
 
@@ -971,6 +978,7 @@
       const digits=this.value.trim().replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632));
       const error=/^[1-9]\d{0,5}$/.test(digits)?saveSeriesNumber(key,Number(digits)):'أدخل رقمًا صحيحًا أكبر من صفر.';
       updateSEO();
+      if(!error)renderArchive();
       if(error)$('numberNotice').textContent=error+' بقي الرقم السابق.';
     });
     $('publishTrends').addEventListener('input',function(){
@@ -1090,7 +1098,7 @@
     const archiveList=$('archiveList'),archiveCount=$('archiveCount'),archiveStatus=$('archiveStatus'),archiveSearch=$('archiveSearch');
     const OUTPUT_LABELS={video:'فيديو',xImage:'صورة X'};
     // VIS-05.5: manual, independent publication status; export never asserts publication.
-    const PUBLICATION_PLATFORMS=Object.freeze({youtube:'YouTube Shorts',facebook:'Facebook Reels',tiktok:'TikTok',x:'X'});
+    const PUBLICATION_PLATFORMS=Object.freeze({youtube:'YouTube Shorts',facebook:'Facebook Reels',instagram:'Instagram',tiktok:'TikTok',x:'X'});
     function publicationOutputKind(platform){return platform==='x'?'xImage':'video';}
     function normalizePublication(value){
       if(value===undefined||value===null)return {};
@@ -1135,7 +1143,7 @@
     }
     function renderPublicationControls(row,expanded){
       const details=document.createElement('details');details.style.marginTop='8px';details.dataset.publicationKey=contentArchiveKey(row);details.open=expanded.has(details.dataset.publicationKey);
-      const summary=document.createElement('summary');summary.textContent='سجل النشر ('+Object.keys(PUBLICATION_PLATFORMS).filter(p=>publicationState(row,p)==='published').length+'/4)';summary.style.cursor='pointer';details.appendChild(summary);
+      const summary=document.createElement('summary');summary.textContent='سجل النشر ('+Object.keys(PUBLICATION_PLATFORMS).filter(p=>publicationState(row,p)==='published').length+'/'+Object.keys(PUBLICATION_PLATFORMS).length+')';summary.style.cursor='pointer';details.appendChild(summary);
       for(const [p,name] of Object.entries(PUBLICATION_PLATFORMS)){
         const state=publicationState(row,p),entry=row.publication[p];
         const line=document.createElement('div');line.style.cssText='display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0;';
@@ -1242,11 +1250,91 @@
       if(!out||out.at!==reservation.at)throw Error('تغير سجل الأرشيف أثناء التنزيل؛ تحقق من الملف.');
       out.status='requested';out.count+=1;saveArchive(rows);
     }
-    function archiveDownload(blob,filename,kind,platforms,item){
-      const reservation=reserveArchiveOutput(item,kind,filename,platforms);
+    // A single local copy, isolated from recitation checkpoints and archive confirmations.
+    let insightVolatile=false,lastInsightVideo=null,insightSlotBusy=false,insightSlotVersion=0;
+    function videoSlot(action,record){
+      return new Promise((resolve,reject)=>{
+        const req=indexedDB.open('basiirat_last_insight_video',1);
+        req.onupgradeneeded=()=>req.result.createObjectStore('video');
+        req.onerror=()=>reject(req.error);
+        req.onblocked=()=>reject(Error('storage blocked'));
+        req.onsuccess=()=>{
+          const db=req.result;
+          try{
+            const tx=db.transaction('video',action==='read'?'readonly':'readwrite');
+            const store=tx.objectStore('video');
+            const op=action==='read'?store.get('latest'):action==='put'?store.put(record,'latest'):store.delete('latest');
+            tx.oncomplete=()=>resolve(op.result);
+            tx.onabort=()=>reject(tx.error);
+          }catch(e){reject(e);}
+          finally{db.close();}
+        };
+      });
+    }
+    function paintInsightVideo(){
+      const v=lastInsightVideo;
+      $('insightVideoCard').hidden=recitationOnly()||!v;
+      $('insightVideoNotice').hidden=recitationOnly();
+      $('insightVideoLabel').textContent=v?[v.label,v.reader,new Date(v.at).toLocaleString('ar'),v.filename].join(' · '):'';
+    }
+    async function restoreInsightVideo(){
+      const version=insightSlotVersion;
+      try{
+        const v=await videoSlot('read');
+        if(version!==insightSlotVersion||!v||!(v.blob instanceof Blob)||!v.blob.size||!/^basiirat-ayah-[0-9-]+\.(mp4|webm)$/.test(v.filename))return;
+        lastInsightVideo=v;paintInsightVideo();
+        $('insightVideoNotice').textContent='هذه آخر نسخة محفوظة محليًا. تحقق من الآيات والقارئ قبل التنزيل.';
+      }catch{
+        if(version===insightSlotVersion)$('insightVideoNotice').textContent='تعذرت قراءة النسخة المؤقتة.';
+      }
+    }
+    async function keepInsightVideo(blob,filename,item){
+      ++insightSlotVersion;
+      const label='سورة '+SURAHS[item.s-1][0]+' ('+item.a1+(item.a1===item.a2?'':'–'+item.a2)+')';
+      insightVolatile=true;
+      lastInsightVideo={blob,filename,label,reader:ai03Reader(),at:Date.now()};
+      paintInsightVideo();
+      const notice=$('insightVideoNotice');
+      notice.textContent='جارٍ حفظ آخر فيديو مؤقتًا…';
+      try{
+        await videoSlot('put',lastInsightVideo);
+        insightVolatile=false;
+        notice.textContent='محفوظ مؤقتًا في هذا المتصفح. يحل الفيديو التالي محل هذه النسخة.';
+      }catch{
+        notice.textContent='تعذر الحفظ الدائم. نزّل الفيديو قبل مغادرة الصفحة. قد تبقى نسخة أقدم بعد التحديث.';
+      }
+    }
+    $('downloadInsightAgain').addEventListener('click',()=>{
+      const v=lastInsightVideo;
+      if(!v||insightSlotBusy||exportBusy||batchBusy||recitationOnly())return;
+      try{
+        requestLocalDownload(v.blob,v.filename);
+        $('insightVideoNotice').textContent='طُلب التنزيل. تحقق من وجود الملف في التنزيلات.'+(insightVolatile?' النسخة الحالية متاحة فقط ما دامت الصفحة مفتوحة، فقد تعذر تخزينها.':'');
+      }catch{$('insightVideoNotice').textContent='تعذر طلب التنزيل، حاول مجددًا.';}
+    });
+    $('removeInsightVideo').addEventListener('click',async()=>{
+      if(!lastInsightVideo||insightSlotBusy||exportBusy||batchBusy||recitationOnly())return;
+      if(!confirm('حذف آخر نسخة مؤقتة للبصائر من المتصفح؟ ستبقى التنزيلات وسجل النشر والاعتمادات.'))return;
+      const version=++insightSlotVersion;
+      insightSlotBusy=true;
+      try{
+        await videoSlot('delete');
+        if(version===insightSlotVersion){
+          lastInsightVideo=null;paintInsightVideo();
+          $('insightVideoNotice').textContent='حُذفت النسخة المؤقتة.';
+        }
+      }catch{if(version===insightSlotVersion)$('insightVideoNotice').textContent='تعذر تأكيد حذف النسخة المؤقتة.';}
+      finally{insightSlotBusy=false;}
+    });
+    restoreInsightVideo();
+    function requestLocalDownload(blob,filename){
       const url=URL.createObjectURL(blob),a=document.createElement('a');
       try{a.href=url;a.download=filename;document.body.appendChild(a);a.click();}
       finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
+    }
+    function archiveDownload(blob,filename,kind,platforms,item){
+      const reservation=reserveArchiveOutput(item,kind,filename,platforms);
+      requestLocalDownload(blob,filename);
       finishArchiveOutput(reservation);
       renderArchive();
     }
@@ -1267,12 +1355,16 @@
         archiveCount.textContent='('+rows.length+')';
         $('publicationSummary').textContent='النشر المؤكد يدويًا: '+Object.entries(PUBLICATION_PLATFORMS).map(([p,name])=>name+': '+rows.filter(r=>publicationState(r,p)==='published').length).join(' | ');
         archiveStatus.className='status';
-        rows.sort((a,b)=>Math.max(...Object.values(b.outputs).map(o=>Date.parse(o.at||'')||0))-Math.max(...Object.values(a.outputs).map(o=>Date.parse(o.at||'')||0)));
-        const visible=rows.filter(r=>normalizeArchiveInsight([SURAHS[r.s-1][0],r.hook,r.ins,r.a1,r.a2].join(' ')).toLowerCase().includes(query));
+        const numbers=seriesNumbers();
+        const numberOf=row=>row.mode==='recitation'?null:numbers[[row.s,row.a1,row.a2].join(':')]||null;
+        const latest=row=>Math.max(0,...Object.values(row.outputs).map(o=>Date.parse(o.at||'')||0));
+        rows.sort((a,b)=>(numberOf(a)??Infinity)-(numberOf(b)??Infinity)||latest(b)-latest(a));
+        const numericQuery=query.replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632));
+        const visible=rows.filter(r=>/^\d+$/.test(numericQuery)?numberOf(r)===Number(numericQuery):normalizeArchiveInsight([numberOf(r)?'الحلقة '+numberOf(r):'',SURAHS[r.s-1][0],r.hook,r.ins,r.a1,r.a2].join(' ')).toLowerCase().includes(query));
         for(const r of visible){
           const div=document.createElement('div');div.className='queue-item';div.style.alignItems='center';
           const info=document.createElement('div');info.style.flex='1';info.style.minWidth='0';
-          const title=document.createElement('div');title.textContent='سورة '+SURAHS[r.s-1][0]+' ('+r.a1+(r.a2!==r.a1?'–'+r.a2:'')+') — '+(r.hook||'بصيرة قرآنية');info.appendChild(title);
+          const title=document.createElement('div');title.textContent=(numberOf(r)?'الحلقة '+numberOf(r)+' — ':r.mode==='recitation'?'تلاوة — ':'دون رقم — ')+'سورة '+SURAHS[r.s-1][0]+' ('+r.a1+(r.a2!==r.a1?'–'+r.a2:'')+') — '+(r.hook||'بصيرة قرآنية');info.appendChild(title);
           const insight=document.createElement('small');insight.style.display='block';insight.textContent=r.ins;info.appendChild(insight);
           for(const [kind,out] of Object.entries(r.outputs)){
             const line=document.createElement('small');line.style.display='block';line.style.color=out.status==='requested'?'#6ee7b7':'#fca5a5';
@@ -1288,7 +1380,7 @@
       }catch(e){archiveCount.textContent='';$('publicationSummary').textContent='';showStatus(archiveStatus,'⚠️ تعذر قراءة الأرشيف. لا تستبدله؛ استعد نسخة سليمة قبل التصدير.','err');}
     }
     archiveSearch.addEventListener('input',renderArchive);
-    window.addEventListener('storage',e=>{if(e.key===ARCHIVE_STORAGE&&!batchBusy&&!exportBusy){renderArchive();renderBatchQueue(getBatchItems());}});
+    window.addEventListener('storage',e=>{if((e.key===ARCHIVE_STORAGE||e.key===seriesStorage)&&!batchBusy&&!exportBusy){renderArchive();renderBatchQueue(getBatchItems());}});
 
     // VIS-05.2: durable per-row progress within the current local batch.
     const BATCH_STORAGE='basiirat_batch_v4';
@@ -1394,6 +1486,7 @@
       const updated=reconcileBatchArchive(preserveBatchProgress(items,getBatchItems()));
       if(!saveBatchItems(updated))return;
       numberNextBatch(updated);
+      renderArchive();
       updateSEO();
       const reviewStaged=ai03BatchStaged;
       ai03BatchStaged=false;ai03BatchReset();
@@ -1907,6 +2000,7 @@
     }
     function exportSnapshot(){return JSON.stringify([productionMode,wideRecitation(),selectedReference(),ayahText.value,insightText.value,currentTitleHook,ayahAudioUrl,processedInsightUrl,voiceEpisode]);}
     function syncRecitationFormat(){
+      paintInsightVideo();
       const wide=wideRecitation();
       $('recitationFormatBox').hidden=!recitationOnly();
       $('videoDestinations').hidden=wide;
@@ -3541,7 +3635,9 @@
         const {s:sNum,a1,a2}=archiveItem;
         const tag = a2 > a1 ? `${a1}-${a2}` : `${a1}`;
         const filename=recOnly?`basiirat-recitation-${sNum}-${tag}-${archiveItem.reciter}${profile.wide?'-16x9':''}.${ext}`:`basiirat-ayah-${sNum}-${tag}.${ext}`;
-        archiveDownload(outBlob,filename,'video',profile.platforms,archiveItem);
+        const localCopy=recOnly?null:keepInsightVideo(outBlob,filename,archiveItem);
+        try{archiveDownload(outBlob,filename,'video',profile.platforms,archiveItem);}
+        finally{if(localCopy)await localCopy;}
 
         progressFill.style.width = '100%';
         showStatus(renderStatus, '✅ تم إنشاء ملف واحد وطلب تنزيله للمنصات: '+profile.platforms.map(p=>recOnly&&p==='youtube'?'YouTube':PLATFORM_RULES[p].label).join('، ')+' — '+profile.width+'×'+profile.height+' '+ext.toUpperCase()+'. '+(preferredCodec(recorder.mimeType||'')?'الترميز H.264/AAC.':'تنبيه: الترميز المفضل H.264/AAC غير مؤكد؛ تحقق من قبول الملف في المنصة قبل النشر.')+' اختر بيانات كل منصة بالأسفل.','ok');
