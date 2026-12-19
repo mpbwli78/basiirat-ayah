@@ -277,23 +277,23 @@
         </div>
       </div>
 
-      <select id="presetSelect">
-        <option value="">-- اختر من مكتبة البصائر الجاهزة أو اختر آيتك بالأسفل --</option>
-        <option value="40|44|44|حين تضيق بك السبل.. تذكّر هذه الآية ✨|حين تعجز حيلتك وتضيق بك السبل، سَلِّم أمرك كله إلى الله؛ فهو يرى تفاصيل ألمك، ويدبّر لك ما لا يخطر ببالك.">1. غافر (44): وأفوض أمري إلى الله</option>
-        <option value="94|5|6|بشارة إلهية لكل قلب مثقل بالهموم 🌿|العسر واحد مهما اشتد، واليسر مضاعف مرتين؛ ما أغلقت الحياة باباً إلا فتح الله لك بلطفه أبواباً من الفرج.">2. الشرح (5-6): فإن مع العسر يسرا</option>
-        <option value="65|2|3|مخرج من حيث لا تحتسب 🤍|التقوى والتوكل هما مفتاح الفرج؛ من صدق مع الله في توكله كفاه ما أهمّه ورزقه من أبواب لم تخطر على باله.">3. الطلاق (2-3): ومن يتق الله يجعل له مخرجاً</option>
-        <option value="2|286|286|رسالة طمأنينة لقلبك المتعب ✨|لم يبتلك الله ليعجزك، بل علم سبحانه أن في قلبك قوةً تحتمل هذا البلاء، وأن بعد الصبر جبراً يليق برحمته.">4. البقرة (286): لا يكلف الله نفساً إلا وسعها</option>
-        <option value="93|3|5|ربك ما تركك وما نساك 🌙|تأخر الإجابة ليس حرماناً؛ بل هو إعدادٌ لعطاءٍ عظيم يدهشك حتى ترضى وتنسى مرارة الانتظار.">5. الضحى (3-5): ما ودعك ربك وما قلى</option>
-        <option value="39|53|53|لا تقنط مهما عظمت ذنوبك 🤍|باب التوبة مفتوح ما دامت الروح في الجسد؛ مهما بلغت الذنوب فإن رحمة الله أوسع ومغفرته أعظم.">6. الزمر (53): لا تقنطوا من رحمة الله</option>
-        <option value="13|28|28|سر السكينة الحقيقية للقلب 🌿|لن تجد راحة القلب في كثرة المتاع؛ السكينة الحقيقية تُسكب في روحك حين يطمئن قلبك بذكر الله.">7. الرعد (28): ألا بذكر الله تطمئن القلوب</option>
-        <option value="2|152|152|شرف عظيم يغفل عنه الكثيرون ✨|يكفيك فخراً وطمأنينة أنك إذا ذكرت الله في خلوتك ذكرك الله في ملأ خير منه وتولاك برعايته.">8. البقرة (152): فاذكروني أذكركم</option>
-        <option value="20|46|46|معية الله تبدد كل خوف 🌙|لا تخف من صعوبة الطريق ولا من قلة الحيلة؛ فمن كان الله معه يسمع ويرى فلن يضيع أبداً.">9. طه (46): لا تخافا إنني معكما أسمع وأرى</option>
-        <option value="3|173|173|الكلمة التي قلبت الموازين 🤍|حين تفوض أمرك إلى الوكيل الحق، يتحول الخوف إلى ثبات، ويبدّل الله المحنة إلى منحة وعافية.">10. آل عمران (173): حسبنا الله ونعم الوكيل</option>
-      </select>
+      <select id="presetSelect"><option value="">اختر حلقة معتمدة من مهام اليوم</option></select>
+
+
+
+
+
+
+
+
+
+
+
+
 
       <div id="batchImportBox" style="display:none; margin-top:6px;">
         <label>الصق قائمة البصائر (سطر لكل حلقة بصيغة: رقم_السورة|من_آية|إلى_آية|العنوان|البصيرة)</label>
-        <textarea id="batchInput" placeholder="مثال:&#10;40|44|44|حين تضيق بك السبل ✨|سلم أمرك لله فهو يدبر لك ما لا يخطر ببالك.&#10;94|5|6|بشارة لكل مهموم 🌿|بعد كل عسر يسران من الله."></textarea>
+        <textarea id="batchInput" placeholder="رقم السورة|من آية|إلى آية|العنوان|البصيرة"></textarea>
         <div class="row-2">
           <button type="button" class="btn btn-gold" id="parseBatchBtn">⚡ حفظ القائمة في مهام اليوم</button>
           <button type="button" class="btn btn-green" id="renderBatchAllBtn" style="font-size:12.5px; padding:10px;">🎬 توليد المحدد</button>
@@ -341,11 +341,11 @@
         </div>
         <div>
           <label>من آية</label>
-          <input type="number" id="ayahFrom" min="1" max="286" value="44" />
+          <input type="number" id="ayahFrom" min="1" max="7" value="1" />
         </div>
         <div>
           <label>إلى آية</label>
-          <input type="number" id="ayahTo" min="1" max="286" value="44" />
+          <input type="number" id="ayahTo" min="1" max="7" value="1" />
         </div>
       </div>
 
@@ -384,7 +384,7 @@
       </div>
 
       <label>نص الآية / الآيات</label>
-      <textarea id="ayahText">﴿فَسَتَذْكُرُونَ مَا أَقُولُ لَكُمْ ۚ وَأُفَوِّضُ أَمْرِي إِلَى اللَّهِ ۚ إِنَّ اللَّهَ بَصِيرٌ بِالْعِبَادِ﴾</textarea>
+      <textarea id="ayahText"></textarea>
 
       <button type="button" class="btn btn-outline" id="confirmAyahTextBtn" style="margin-bottom:8px;">تأكيد مطابقة النص اليدوي للآيات المختارة</button>
       <div id="insightModePanel">
@@ -401,7 +401,7 @@
         <small style="display:block;color:var(--muted);margin-top:6px">مرجع للقراءة فقط؛ لا يغيّر نص القرآن أو البصيرة، ولا يضاف تلقائيًا للفيديو.</small>
       </details>
       <label>بصيرة الآية</label>
-      <textarea id="insightText">حين تعجز حيلتك وتضيق بك السبل، سَلِّم أمرك كله إلى الله؛ فهو يرى تفاصيل ألمك، ويدبّر لك ما لا يخطر ببالك.</textarea>
+      <textarea id="insightText"></textarea>
       <!-- AI-03: local source-grounded editorial workflow; no AI API or automatic publishing. -->
       <details id="ai03Panel" style="margin:10px 0;padding:10px;border:1px solid var(--border);border-radius:12px">
         <summary style="cursor:pointer;color:var(--gold);font-weight:700">إعداد البصيرة ومراجعتها بالذكاء الاصطناعي</summary>
@@ -672,7 +672,7 @@
           <div id="xExportStatus" class="status" role="status"></div>
         </div>
         <label>بيانات النشر حسب المنصة (تتحدث تلقائياً):</label>
-        <select id="metadataPlatform" aria-label="منصة بيانات النشر"><option value="youtube">YouTube Shorts</option><option value="facebook">Facebook Reels</option><option value="tiktok">TikTok</option><option value="x">X</option></select>
+        <select id="metadataPlatform" aria-label="منصة بيانات النشر"><option value="youtube">YouTube Shorts</option><option value="unified">وصف موحد لفيسبوك وإنستغرام وتيك توك</option><option value="facebook">Facebook Reels</option><option value="tiktok">TikTok</option><option value="x">X</option></select>
         <div id="episodePublishing" hidden>
           <label for="publishNumber">رقم الحلقة في السلسلة</label>
           <input id="publishNumber" type="text" inputmode="numeric" maxlength="6" placeholder="أدخل رقم الحلقة">
@@ -732,7 +732,7 @@
     let voiceRevision = 0;
     let voiceBusy = false;
     let comparingOriginal = false;
-    let currentTitleHook = 'حين تضيق بك السبل.. تذكّر هذه الآية ✨';
+    let currentTitleHook = '';
     let mediaRecorder = null;
     let recordedChunks = [];
     let isRecording = false;
@@ -823,7 +823,7 @@
       const opt = document.createElement('option');
       opt.value = i + 1;
       opt.textContent = `${i + 1}. سورة ${s[0]} (${s[1]} آية)`;
-      if (i + 1 === 40) opt.selected = true;
+
       surahSelect.appendChild(opt);
     });
 
@@ -1060,7 +1060,8 @@
       const details=['📖 سورة '+sName+' | '+range,reader?'🎙️ تلاوة الشيخ '+reader:'',episode?'🎬 '+episode:''].filter(Boolean).join('\n');
       const identity='🌿 بصيرة آية | تلاوات قرآنية وبصائر إيمانية';
       const follow=(platform==='youtube'?'اشترك في القناة':'تابعنا')+' وشارك المقطع مع من تحب.';
-      const hashtags=[...new Set(tags.filter(Boolean))].map(tag=>'#'+tag).join(' ');
+      const choices=platform==='unified'?[tags[0],tags[2],topic,...extras,reader&&publicationTag(reader),tags[1]].filter(t=>t!=='Shorts'):tags;
+      const hashtags=[...new Set(choices.filter(Boolean))].slice(0,platform==='unified'?5:Infinity).map(tag=>'#'+tag).join(' ');
       const credit='📚 المصدر: المختصر في تفسير القرآن الكريم\nمركز تفسير للدراسات القرآنية — صياغة بالمعنى · CC BY 4.0\n'+
         'https://quranenc.com/ar/browse/arabic_mokhtasar\nhttps://creativecommons.org/licenses/by/4.0/';
       return {title,desc:[opening,teaser,details,identity,follow,hashtags,credit].join('\n\n')};
@@ -1072,10 +1073,11 @@
       platformProfileHint.textContent=profile.wide?'يوتيوب فقط · 1920×1080 · 30 إطارًا/ثانية · MP4. اترك الشاشة مفتوحة أثناء التسجيل. تأكد من المساحة المتاحة قبل بدء التصدير.':profile.platforms.length?'ملف واحد · '+profile.width+'×'+profile.height+' · 30 إطار/ثانية · حد إعداد التصدير '+profile.max+' ثانية · MP4، H.264/AAC عند دعم الجهاز. الحد 180 ثانية لـ Facebook/TikTok اختيار محافظ داخل التطبيق؛ تحقق من حدود حسابك.':'اختر منصة فيديو واحدة على الأقل، أو استخدم خيار صورة X المستقل.';
       syncEpisodeFields(p);
       const data=buildPlatformMetadata(p);
-      seoPreview.textContent='📌 '+(recitationOnly()&&p==='youtube'?'YouTube':PLATFORM_RULES[p].label)+'\nالعنوان:\n'+data.title+'\n\nالوصف / نص المنشور:\n'+data.desc;
+      copyDescBtn.textContent=p==='unified'?'📋 نسخ الوصف الموحد والوسوم':'📋 نسخ الوصف والوسوم';
+      seoPreview.textContent='📌 '+(recitationOnly()&&p==='youtube'?'YouTube':p==='unified'?'Facebook · Instagram · TikTok':PLATFORM_RULES[p].label)+'\nالعنوان:\n'+data.title+'\n\nالوصف / نص المنشور:\n'+data.desc;
       return data;
     }
-    platformChecks.forEach(el=>el.addEventListener('change',()=>{if(el.checked&&!selectedPlatforms().includes(metadataPlatform.value))metadataPlatform.value=el.value;savePrefs();updateSEO();}));
+    platformChecks.forEach(el=>el.addEventListener('change',()=>{if(el.checked&&metadataPlatform.value!=='unified'&&!selectedPlatforms().includes(metadataPlatform.value))metadataPlatform.value=el.value;savePrefs();updateSEO();}));
     metadataPlatform.addEventListener('change',()=>{savePrefs();updateSEO();});
 
     document.querySelectorAll('[data-quick]').forEach(btn => {
@@ -1429,25 +1431,45 @@
         return item;
       });
     }
+    // Display only. Production still verifies the source and the exact fetched text.
+    function approvedQueue(items){
+      let approvals={},drafts={};
+      try{approvals=ai03Read('approved');drafts=ai03Read('drafts');}catch{}
+      const numbers=seriesNumbers(),number=i=>numbers[[i.s,i.a1,i.a2].join(':')];
+      const approved=i=>{
+        const k=ai03Key(i),a=approvals[k],d=drafts[k];
+        return !!(i.mode!=='recitation'&&a&&d&&ai03Key(d)===k&&a.key===k&&a.revision==='79cb1cf'&&d.revision===a.revision&&a.review==='PASS'&&a.human===true&&a.ayah&&Array.isArray(d.evidence)&&d.evidence.length&&a.evidence===JSON.stringify(d.evidence));
+      };
+      const ordered=items.slice().sort((a,b)=>(number(a)||Infinity)-(number(b)||Infinity));
+      const ready=ordered.filter(i=>!['exported','running'].includes(i.state)&&approved(i));
+      return {approved,ordered,ready,number};
+    }
     function renderBatchQueue(items){
+      const {approved,ordered,ready,number}=approvedQueue(items);
+      const previous=presetSelect.value;
+      presetSelect.replaceChildren(new Option(ready.length?'اختر حلقة معتمدة من مهام اليوم':'لا توجد حلقات معتمدة بانتظار التصدير',''));
+      for(const i of ready)presetSelect.add(new Option((number(i)?'الحلقة '+number(i)+' — ':'')+(SURAHS[i.s-1]?.[0]||'')+' ('+i.a1+(i.a2===i.a1?'':'–'+i.a2)+') — '+i.hook,ai03Key(i)));
+      presetSelect.value=ready.some(i=>ai03Key(i)===previous)?previous:'';
+      presetSelect.disabled=!ready.length||batchBusy||exportBusy||xImageBusy;
+      const waiting=items.filter(i=>i.state==='pending'&&i.mode!=='recitation'&&!approved(i)).length;
       queueContainer.replaceChildren();
       const counts={pending:0,running:0,exported:0,failed:0,interrupted:0};
       const busy=batchBusy||exportBusy||xImageBusy;
-      items.forEach((item,idx)=>{
+      ordered.forEach((item,idx)=>{
         counts[item.state]++;
         const div=document.createElement('div');div.className='queue-item';div.style.alignItems='center';div.style.gap='8px';
         const check=document.createElement('input');check.type='checkbox';check.checked=item.selected;check.disabled=busy||item.state==='exported';
         check.style.width='auto';check.style.margin='0';check.setAttribute('aria-label','تحديد الحلقة '+(idx+1));
         check.addEventListener('change',()=>{if(batchBusy||exportBusy)return;item.selected=check.checked;if(!saveBatchItems(items))item.selected=!check.checked;renderBatchQueue(items);});
         const info=document.createElement('div');info.style.flex='1';info.style.minWidth='0';
-        const title=document.createElement('div');title.textContent=(idx+1)+'. سورة '+(SURAHS[Number(item.s)-1]?.[0]||'غير صالحة')+' ('+item.a1+(item.a2!==item.a1?'–'+item.a2:'')+') — '+item.hook;
+        const title=document.createElement('div');title.textContent=(number(item)||'•')+'. سورة '+(SURAHS[Number(item.s)-1]?.[0]||'غير صالحة')+' ('+item.a1+(item.a2!==item.a1?'–'+item.a2:'')+') — '+item.hook;
         const status=document.createElement('small');status.style.display='block';status.style.color=item.state==='exported'?'#6ee7b7':(['failed','interrupted'].includes(item.state)?'#fca5a5':'var(--gold)');
-        status.textContent=BATCH_LABELS[item.state]+(item.detail?' — '+item.detail:'');info.append(title,status);
+        status.textContent=(item.state==='pending'&&item.mode!=='recitation'&&!approved(item)?'بانتظار الاعتماد':BATCH_LABELS[item.state])+(item.detail?' — '+item.detail:'');info.append(title,status);
         const open=document.createElement('button');open.type='button';open.className='btn btn-outline';open.style.width='auto';open.style.padding='5px 8px';open.textContent='فتح';open.disabled=busy;
         open.addEventListener('click',()=>{if(!batchBusy&&!exportBusy)applyBatchItem(item);});
         div.append(check,info,open);queueContainer.appendChild(div);
       });
-      batchSummary.textContent='الإجمالي: '+items.length+' | جاهزة: '+counts.pending+' | منجزة: '+counts.exported+' | فاشلة: '+counts.failed+' | متوقفة: '+counts.interrupted+(counts.running?' | جاري الإنتاج: '+counts.running:'')+' | محددة: '+items.filter(i=>i.selected&&i.state!=='exported').length;
+      batchSummary.textContent='الإجمالي: '+items.length+' | جاهزة: '+(counts.pending-waiting)+' | بانتظار الاعتماد: '+waiting+' | منجزة: '+counts.exported+' | فاشلة: '+counts.failed+' | متوقفة: '+counts.interrupted+(counts.running?' | جاري الإنتاج: '+counts.running:'')+' | محددة: '+items.filter(i=>i.selected&&i.state!=='exported').length;
       renderBatchAllBtn.disabled=recitationOnly()||busy||!items.some(i=>i.selected&&i.state==='pending');
       retryFailedBatchBtn.disabled=recitationOnly()||busy||!items.some(i=>i.selected&&['failed','interrupted'].includes(i.state));
       selectPendingBatchBtn.disabled=busy||!items.some(i=>i.state!=='exported');
@@ -1461,6 +1483,8 @@
         reciterSelect.value=item.reciter;
         $('recitationFormat').value=item.wide===true?'wide':'vertical';syncRecitationFormat();
       }else if(recitationOnly()&&!setProductionMode('insight'))return false;
+      ayahFrom.max=ayahTo.max=SURAHS[s-1][1];
+      presetSelect.value=Array.from(presetSelect.options).some(o=>o.value===ai03Key(item))?ai03Key(item):'';
       surahSelect.value = item.s;
       ayahFrom.value = item.a1;
       ayahTo.value = item.a2;
@@ -1669,17 +1693,22 @@
     const initialBatch = getBatchItems();
     renderBatchQueue(initialBatch);renderArchive();
 
-    presetSelect.addEventListener('change', () => {
-      if (!presetSelect.value) return;
-      const [s, a1, a2, hook, ins] = presetSelect.value.split('|');
-      surahSelect.value = s;
-      ayahFrom.value = a1;
-      ayahTo.value = a2;
-      currentTitleHook = hook;
-      insightText.value = ins;
-      if(bgMotionSelect.value==='auto-photo') drawFrame(0,0.25,'both',1,1);
-      fetchAyahAndAudio();
+    presetSelect.addEventListener('change',()=>{
+      const item=approvedQueue(getBatchItems()).ready.find(i=>ai03Key(i)===presetSelect.value);
+      if(item&&!ai03BatchUnavailable()&&!ai03Busy)applyBatchItem(item);
+      else presetSelect.value='';
     });
+    for(const field of [surahSelect,ayahFrom,ayahTo,insightText])field.addEventListener('input',()=>{presetSelect.value='';});
+
+
+
+
+
+
+
+
+
+
 
     surahSelect.addEventListener('change', () => {
       const maxAyah = SURAHS[Number(surahSelect.value) - 1][1];
@@ -2040,7 +2069,8 @@
       $('recitationMergeLink').style.display=only?'block':'none';
       $('xInsightPanel').style.display=only?'none':'';
       metadataPlatform.querySelector('option[value="x"]').disabled=only;
-      if(only&&metadataPlatform.value==='x')metadataPlatform.value='youtube';
+      metadataPlatform.querySelector('option[value="unified"]').disabled=only;
+      if(only&&['x','unified'].includes(metadataPlatform.value))metadataPlatform.value='youtube';
       drawFrame(0,.25,'both',1,1);updateSEO();renderBatchQueue(getBatchItems());
       return true;
     }
@@ -3963,7 +3993,7 @@
       if(!v||typeof v!=='object'||Array.isArray(v))throw Error('سجل مراجعة البصائر غير صالح.');
       return v;
     }
-    function ai03Write(kind,rows){localStorage.setItem(ai03Storage(kind),JSON.stringify(rows));}
+    function ai03Write(kind,rows){localStorage.setItem(ai03Storage(kind),JSON.stringify(rows));if(kind==='approved'||kind==='drafts')queueMicrotask(()=>renderBatchQueue(getBatchItems()));}
     // BACKUP-13: restore only previously reviewed records from a trusted local backup.
     // Existing keys win (including a local draft whose approval was revoked).
     function ai03BackupMap(value){
@@ -4389,16 +4419,32 @@
         const rows=ai03Read('approved');
         rows[entry.key]={key:entry.key,revision:entry.draft.revision,review:'PASS',human:true,evidence:JSON.stringify(entry.draft.evidence),ayah:entry.ayah,reason:entry.reason,at:new Date().toISOString()};
         ai03Write('approved',rows);entry.state='approved';
-        ai03BatchRender();if(ai03SaveProgress(session))ai03BatchStatus(ai03BatchSummary(),'ok');
+        ai03BatchRender();if(!ai03SaveProgress(session))return;
+        ai03BatchStatus(ai03BatchSummary(),'ok');
+        if(session.entries.every(e=>['approved','already'].includes(e.state)))$('ai03BatchPanel').open=false;
       }catch(e){ai03BatchStatus('لم تُعتمد الحلقة: '+e.message,'err');}
     }
     $('productionMode').addEventListener('change',e=>setProductionMode(e.target.value));
-    window.addEventListener('load',()=>{
-      const rows=ai03Progress();
-      if(recitationOnly()||ai03BatchSession||!ai03BatchItems().some(i=>rows[[i.s,i.a1,i.a2].join(':')]))return;
-      $('ai03BatchPanel').open=true;
-      ai03BatchPrepare(true);
-    },{once:true});
+    function restoreReview(onDemand){
+      if(recitationOnly()||ai03BatchSession||ai03Busy||ai03BatchUnavailable())return;
+      const rows=ai03Progress(),items=ai03BatchItems(),{approved}=approvedQueue(items);
+      if(items.some(i=>rows[[i.s,i.a1,i.a2].join(':')]&&(onDemand||!approved(i)))){
+        $('ai03BatchPanel').open=true;
+        ai03BatchPrepare(true);
+      }else if(!onDemand&&!currentTitleHook&&!insightText.value&&!ayahText.value){
+        const next=approvedQueue(getBatchItems()).ready.find(i=>i.state==='pending');
+        if(next)Promise.resolve(applyBatchItem(next)).finally(()=>{
+          if($('ai03BatchPanel').open&&!ai03BatchSession)restoreReview(true);
+        });
+      }
+    }
+    $('ai03BatchPanel').addEventListener('toggle',()=>{if($('ai03BatchPanel').open)restoreReview(true);});
+    window.addEventListener('load',()=>restoreReview(false),{once:true});
+
+
+
+
+
     $('ai03BatchPrepare').addEventListener('click',ai03BatchPrepare);
     $('ai03BatchAccept').addEventListener('click',ai03BatchAccept);
     $('ai03BatchCopy').addEventListener('click',async()=>{
