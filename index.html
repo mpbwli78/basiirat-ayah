@@ -617,6 +617,14 @@
         </div>
       </div>
 
+      <div id="seekPanel" hidden style="margin:10px 0">
+        <input id="seekTime" aria-label="موضع المعاينة الصوتية" type="range" min="0" step="any" dir="ltr" style="width:100%">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:4px">
+          <button type="button" class="btn btn-outline" style="width:auto;padding:8px" id="seekBack">رجوع ٥ ث</button>
+          <span id="seekLabel" dir="ltr" style="white-space:nowrap;font-size:13px"></span>
+          <button type="button" class="btn btn-outline" style="width:auto;padding:8px" id="seekForward">تقديم ٥ ث</button>
+        </div>
+      </div>
       <div class="preview-wrap">
         <canvas id="videoCanvas" width="1080" height="1920"></canvas>
         <audio id="audioPlayer" controls style="width:100%; border-radius:10px; display:none;"></audio>
@@ -3277,7 +3285,7 @@
       const [aClock, iClock] = versePreview?[null,null]:await Promise.all([buildRevealClock(audioCtx, aEl.src), buildRevealClock(audioCtx, iEl?.src)]);
       if(versePreview){try{if(exportSnapshot()!==previewSnapshot||contentSafetyError())throw Error('تغير المحتوى؛ أعد المعاينة.');if(!Number.isFinite(aEl.duration)||aEl.duration<=0)throw Error('تعذر قراءة مدة التلاوة.');checkVerseDuration(activeVerseTimeline(),aEl.duration);}catch(e){aEl.pause();await audioCtx.close();liveAudioPreviewBtn.textContent='🎧 معاينة مع الصوت';showStatus(renderStatus,'⚠️ '+e.message,'err');return;}}
       const silentDur = !recitationOnly() && revealMode && !iEl ? silentReadingDuration(insightText.value) : 0;
-      let ayahEndedAt = null;
+      
       const analyser = audioCtx.createAnalyser();
       analyser.fftSize = 64;
       const freqData = new Uint8Array(analyser.frequencyBinCount);
@@ -3309,7 +3317,11 @@
       const offset = Number(syncOffsetSlider.value) || 0;
 
       const cleanup = () => {
+        if(stopped)return;
         stopped = true;
+        if(livePreviewStopFn===cleanup)livePreviewStopFn=null;
+        panel.hidden=true;
+        slider.oninput=back.onclick=forward.onclick=null;
         if (rafId) cancelAnimationFrame(rafId);
         aEl.pause();
         if (iEl) iEl.pause();
@@ -3317,18 +3329,62 @@
         liveAudioPreviewBtn.textContent = '🎧 معاينة مع الصوت';
         drawFrame(0, 0.25, 'both', 1.0, 1.0);
       };
+      const panel=$('seekPanel'),slider=$('seekTime'),back=$('seekBack'),forward=$('seekForward');
+      const aDur=aEl.duration,iDur=iEl?iEl.duration:0;
+      const start=aDur+(iEl?gap:0);
+      const total=versePreview?aDur:start+(iEl?iDur:revealMode?silentDur+2.5:1.2);
+      if(!Number.isFinite(total)||aDur<=0||(iEl&&iDur<=0)||exportBusy||batchBusy||livePreviewStopFn){
+        aEl.pause();audioCtx.close().catch(()=>{});
+        if(!livePreviewStopFn)liveAudioPreviewBtn.textContent='🎧 معاينة مع الصوت';
+        return;
+      }
+      let phase='ayah',anchor=0;
+      function position(now){
+        if(phase==='ayah')return aEl.currentTime;
+        if(phase==='voice')return start+iEl.currentTime;
+        return aDur+(now-anchor)/1000;
+      }
+      function playMedia(media){
+        media.play().catch(e=>{
+          if(!stopped&&e.name!=='AbortError'){cleanup();showStatus(renderStatus,'تعذر تشغيل المعاينة','err');}
+        });
+      }
+      function seek(target){
+        if(stopped)return;
+        const t=Math.max(0,Math.min(total,target));
+        if(t>=total){cleanup();return;}
+        weightedAyahProg=weightedInsightProg=0;
+        iStarted=false;
+        aEl.pause();if(iEl){iEl.pause();iEl.currentTime=0;}
+        if(t<aDur){
+          phase='ayah';aEl.currentTime=t;playMedia(aEl);
+        }else if(iEl&&t>=start){
+          phase='voice';iStarted=true;iEl.currentTime=t-start;playMedia(iEl);
+        }else{
+          phase='wait';anchor=performance.now()-(t-aDur)*1000;
+        }
+      }
+      slider.max=total;slider.value=0;
+      slider.oninput=()=>seek(Number(slider.value));
+      back.onclick=()=>seek(position(performance.now())-5);
+      forward.onclick=()=>seek(position(performance.now())+5);
+      panel.hidden=false;
       livePreviewStopFn = cleanup;
 
       if (revealMode||versePreview) drawFrame(0, 0, 'ayah', 0, 0);
-      if(versePreview)audioPlayer.pause();
-      await aEl.play();
-      const tStart = performance.now();
+      audioPlayer.pause();
+      playMedia(aEl);
 
       function tick(now) {
         if (stopped) return;
         const dt = Math.min(0.08, (now - lastNow) / 1000);
         lastNow = now;
-        const elapsed = (now - tStart) / 1000;
+        if(phase==='ayah'&&(aEl.ended||aEl.currentTime>=aDur)){
+          phase='wait';anchor=now;
+        }
+        const elapsed=Math.max(0,Math.min(total,position(Math.max(now,anchor))));
+        slider.value=elapsed;
+        $('seekLabel').textContent=durationLabel(Math.floor(elapsed))+' / '+durationLabel(total);
 
         analyser.getByteFrequencyData(freqData);
         let sum = 0;
@@ -3341,10 +3397,7 @@
           if(!aEl.ended)rafId=requestAnimationFrame(tick);else cleanup();
           return;
         }
-        const aDur = aEl.duration || 10;
-        const iDur = iEl ? (iEl.duration || 6) : 0;
-
-        if (!aEl.ended && aEl.currentTime < aDur) {
+        if (phase==='ayah') {
           const adjustedTime = Math.max(0, aEl.currentTime + offset);
           const linearRatio = Math.min(1, adjustedTime / Math.max(0.4, aDur - 0.25));
           if (energySyncToggle.checked) {
@@ -3359,7 +3412,7 @@
           drawFrame(elapsed, level, 'ayah', revealMode ? revealProgress(aClock, adjustedTime, aDur) : weightedAyahProg, iEl ? 0 : 1);
           rafId = requestAnimationFrame(tick);
         } else if (iEl && elapsed >= aDur + gap) {
-          if (!iStarted) { iStarted = true; iEl.play().catch(() => {}); }
+          if (!iStarted) { iStarted = true; phase='voice';playMedia(iEl); }
           if (!iEl.ended && iEl.currentTime < iDur) {
             const adjI = Math.max(0, iEl.currentTime + offset);
             const linI = Math.min(1, adjI / Math.max(0.4, iDur - 0.2));
@@ -3378,8 +3431,7 @@
             cleanup();
           }
         } else if (!iEl && revealMode) {
-          if (ayahEndedAt === null) ayahEndedAt = elapsed;
-          const readingTime = elapsed - ayahEndedAt;
+          const readingTime = elapsed - aDur;
           if (readingTime < silentDur + 2.5) {
             drawFrame(elapsed, level, 'insight', 1, silentDur ? Math.min(1, readingTime / silentDur) : 1);
             rafId = requestAnimationFrame(tick);
