@@ -578,6 +578,22 @@
 
       <details id="bgLibrary" style="margin:10px 0;padding:10px;border:1px solid var(--border);border-radius:12px">
         <summary style="cursor:pointer;color:var(--gold);font-weight:700">🎞️ مكتبة الخلفيات المتحركة <span id="bgLibraryCount"></span></summary>
+        <p style="font-size:13px">خلفيتان جاهزتان · يُحمّل الفيديو عند اختياره فقط</p>
+        <div id="motionCards" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;text-align:center"><div>
+          <button type="button" class="btn btn-outline" data-motion="river" aria-pressed="false" style="display:grid;gap:4px;padding:6px;width:100%;justify-items:center">
+            <img loading="lazy" alt="" src="./assets/motion/river.webp" style="width:100%;height:115px;object-fit:cover;border-radius:8px">
+            <span>شلال الغابة</span><small>1.15 م.ب</small>
+          </button>
+          <a dir="ltr" style="font-size:12px;color:var(--muted)" target="_blank" rel="noopener noreferrer" href="https://commons.wikimedia.org/wiki/File:Spodnji_Martuljkov_slap.webm">Bojan Marušič · CC0</a>
+        </div>
+<div>
+          <button type="button" class="btn btn-outline" data-motion="sun" aria-pressed="false" style="display:grid;gap:4px;padding:6px;width:100%;justify-items:center">
+            <img loading="lazy" alt="" src="./assets/motion/sun.webp" style="width:100%;height:115px;object-fit:cover;border-radius:8px">
+            <span>غيوم الغروب</span><small>0.66 م.ب</small>
+          </button>
+          <a dir="ltr" style="font-size:12px;color:var(--muted)" target="_blank" rel="noopener noreferrer" href="https://commons.wikimedia.org/wiki/File:Sunset_timelapse_on_the_beach_in_Libreville,_Gabon.webm">In Old News · CC0</a>
+        </div></div>
+        <strong>مكتبتي على الجهاز</strong>
         <small style="display:block;color:var(--muted);margin:8px 0">أضف فيديوهاتك مرة واحدة واختر منها عند الإنتاج. تحفظ على هذا المتصفح فقط؛ احتفظ بالأصول في هاتفك. لا تُرفع إلى الإنترنت ولا تدخل في النسخة الاحتياطية للحلقات.</small>
         <label class="btn btn-outline" style="margin:8px 0;cursor:pointer">＋ إضافة فيديوهات
           <input id="bgLibraryInput" type="file" accept="video/*,.mp4" multiple style="display:none">
@@ -2347,7 +2363,7 @@
     }
     function bgReleaseActive(){
       bgDisposeVideo(customBgVideo,bgActiveUrl);
-      customBgVideo=null;customBgImg=null;bgActiveUrl=null;bgActiveLibraryId=null;
+      customBgVideo=null;customBgImg=null;bgActiveUrl=null;bgActiveLibraryId=null;markMotion();
     }
     function bgPrepareVideo(file){
       return new Promise((resolve,reject)=>{
@@ -2382,10 +2398,11 @@
       bgRenderLibrary();
     }
     function bgRenderLibrary(){
+      markMotion();
       bgLibraryList.replaceChildren();
-      $('bgLibraryCount').textContent='('+bgLibraryRows.length+')';
+      $('bgLibraryCount').textContent='('+(2+bgLibraryRows.length)+')';
       if(!bgLibraryRows.length){
-        const empty=document.createElement('small');empty.textContent='المكتبة فارغة. أضف مقاطع الفيديو من هاتفك.';bgLibraryList.append(empty);return;
+        const empty=document.createElement('small');empty.textContent='لم تضف فيديوهات من هاتفك بعد.';bgLibraryList.append(empty);return;
       }
       for(const row of bgLibraryRows){
         const card=document.createElement('div');card.style.cssText='display:grid;grid-template-columns:64px minmax(0,1fr);gap:8px;align-items:center;padding:8px;border:1px solid var(--border);border-radius:10px';
@@ -2423,6 +2440,30 @@
       catch(e){bgNote(e?.name==='QuotaExceededError'?'مساحة التخزين غير كافية؛ احذف خلفيات غير لازمة أو استخدم الاستيراد المباشر.':(e?.message||'تعذر تنفيذ العملية. يمكنك استخدام الاستيراد المباشر.'),'err');}
       finally{bgLibraryBusy=false;}
     }
+    const motionPicks=document.querySelectorAll('#motionCards [data-motion]');
+    function markMotion(){
+      for(const btn of motionPicks){
+        const active=bgActiveLibraryId==='builtin:'+btn.dataset.motion;
+        btn.setAttribute('aria-pressed',String(active));
+        btn.style.borderColor=active?'var(--gold)':'';
+      }
+    }
+    for(const btn of motionPicks)btn.addEventListener('click',()=>bgAction(async()=>{
+      const key=btn.dataset.motion,id='builtin:'+key;
+      if(bgActiveLibraryId===id){bgNote('هذه الخلفية محددة بالفعل.','ok');return;}
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);
+      bgNote('جارٍ تحميل الخلفية…');
+      let clip;
+      try{
+        const res=await fetch('./assets/motion/'+key+'.mp4',{signal:controller.signal});
+        if(!res.ok)throw Error();
+        clip=await res.blob();
+        if(clip.size!==(key==='river'?1149782:660916))throw Error();
+      }catch{throw Error('تعذّر تحميل الخلفية كاملة. تحقق من الاتصال وأعد المحاولة.');}
+      finally{clearTimeout(timer);}
+      await bgUseVideo(clip,id);
+      bgNote('تم اختيار '+btn.querySelector('span').textContent,'ok');
+    }));
     bgLibraryInput.addEventListener('change',e=>{
       const files=Array.from(e.target.files||[]);e.target.value='';if(!files.length)return;
       void bgAction(async()=>{
