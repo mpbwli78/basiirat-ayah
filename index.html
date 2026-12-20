@@ -2043,8 +2043,14 @@
     function checkVerseDuration(timeline,duration){
       if(timeline&&(!Number.isFinite(duration)||Math.abs(duration-timeline.duration)>.03))throw Error('مدة التلاوة لا تطابق توقيتات الآيات؛ أعد الجلب.');
     }
-    function recitationPage(time=0){
-      const timeline=activeVerseTimeline(),row=verseAtTime(timeline,time);
+    function verseCounterLabel(label,timeline,row,job){
+      // Previously saved jobs have no flag. Keep their remaining frames consistent.
+      if(!row||!(timeline?.rows?.length>1)||(job&&job.showVerseCounter!==true))return label;
+      const rows=timeline.rows,position=row.verse-rows[0].verse+1;
+      if(rows[position-1]!==row)return label;
+      return label+'  •  الآية '+position+' من '+rows.length;
+    }
+    function recitationPage(time=0,row=verseAtTime(activeVerseTimeline(),time)){
       if(row)return {text:row.text,progress:Math.max(0,Math.min(1,(time-row.start)/(row.end-row.start)))};
       const ref=selectedReference();
       return {text:ref&&ref.a1===ref.a2?ayahText.value.trim():'',progress:1};
@@ -3083,8 +3089,9 @@
     function drawFrame(t, audioLevel = 0.2, activePhase = 'both', ayahProg = 1.0, insightProg = 1.0, verseTime = 0, job=null,
       canvas=job?.canvas||$('videoCanvas'),ctx=job?.ctx||canvas.getContext('2d')) {
       const only=!!job||recitationOnly();if(only)activePhase='ayah';
-      const row=job?verseAtTime(job.timeline,verseTime):null;
-      const page=job?{text:row?row.text:job.item.ayahText,progress:row?Math.max(0,Math.min(1,(verseTime-row.start)/(row.end-row.start))):1}:only?recitationPage(verseTime):null;
+      const timeline=job?job.timeline:only?activeVerseTimeline():null;
+      const row=verseAtTime(timeline,verseTime);
+      const page=job?{text:row?row.text:job.item.ayahText,progress:row?Math.max(0,Math.min(1,(verseTime-row.start)/(row.end-row.start))):1}:only?recitationPage(verseTime,row):null;
       const displayAyah=only?page.text:ayahText.value.trim();
       if(only)ayahProg=page.progress;
       const W = canvas.width, H = canvas.height;
@@ -3162,7 +3169,7 @@
         }
       }
 
-      const refLabel = job?.label??getRefString();
+      const refLabel = verseCounterLabel(job?.label??getRefString(),timeline,row,job);
       const key=JSON.stringify([W,H,only,only?displayAyah:ayahText.value,only?'':insightText.value,(job?.size??ayahSizeSlider.value),insightSizeSlider.value,(job?.wave??waveToggle.checked),document.fonts.status]);
       if(!fitVideoTextLayout.cache || fitVideoTextLayout.cache.key!==key) {
         const layout=fitVideoTextLayout(ctx,displayAyah,insightText.value.trim(),Number((job?.size??ayahSizeSlider.value))||54,Number(insightSizeSlider.value)||40,(job?.wave??waveToggle.checked),only,only&&W>H);
@@ -4641,6 +4648,6 @@
   <script src="./direct-mp4.js"></script>
   <script src="./codec.js"></script>
   <script src="./checkpoint.js"></script>
-  <script src="./recitation-export.js"></script>
+  <script src="./recitation-export.js?v=counter1"></script>
 </body>
 </html>

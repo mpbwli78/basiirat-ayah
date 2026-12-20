@@ -63,7 +63,7 @@
     }
     const info=await DirectCodec.inspect(wav),seconds=info.samples/info.rate;
     const j={...info,item,width:profile.width,height:profile.height,platforms:profile.platforms,
-      timeline:activeVerseTimeline(),version:1,reader:ai03Reader(),label:getRefString(),kind,
+      timeline:activeVerseTimeline(),showVerseCounter:true,version:1,reader:ai03Reader(),label:getRefString(),kind,
       scene:resolvedBackground(),theme:currentTheme,brand:brandFooterInput.value,cinema:cinemaStyleSelect.value,
       wave:waveToggle.checked,size:Number(ayahSizeSlider.value)||54,audio:false,next:0};
     validate(j);
