@@ -2464,12 +2464,15 @@
       return count ? Math.max(3, count / 2.5) : 0;
     }
 
-    async function buildRevealClock(audioCtx, url) {
+    async function buildRevealClock(audioCtx, url, decoded) {
       if (textAnimSelect.value !== 'reveal' || !energySyncToggle.checked || !url) return null;
       try {
-        const response = await fetch(url);
-        if (!response.ok) return null;
-        const buffer = await audioCtx.decodeAudioData(await response.arrayBuffer());
+        let buffer=decoded;
+        if(!buffer){
+          const response = await fetch(url);
+          if (!response.ok) return null;
+          buffer = await audioCtx.decodeAudioData(await response.arrayBuffer());
+        }
         const step = Math.max(1, Math.round(buffer.sampleRate * 0.025));
         const samples = buffer.getChannelData(0);
         const levels = [];
@@ -3385,6 +3388,28 @@
       };
     }
 
+    // Decode short clips before capture. Both sources use one audio clock.
+    async function bufferedClip(ctx,url,label){
+      const res=await fetch(url);
+      if(!res.ok)throw Error('تعذر تحميل '+label);
+      const buffer=await ctx.decodeAudioData(await res.arrayBuffer());
+      if(!(buffer.duration>0&&Number.isFinite(buffer.duration)))throw Error('مدة غير صالحة: '+label);
+      const node=ctx.createBufferSource();
+      node.buffer=buffer;
+      let at=Infinity,stopped=false;
+      return {node,buffer,src:url,duration:buffer.duration,
+        start(when){node.start(when);at=when;},
+        get currentTime(){return Math.min(buffer.duration,Math.max(0,ctx.currentTime-at));},
+        get ended(){return ctx.currentTime>=at+buffer.duration;},
+        pause(){if(!stopped&&Number.isFinite(at)){stopped=true;node.stop();}}
+      };
+    }
+    function startBufferedClips(ctx,voice,comment,gap,lead){
+      const at=ctx.currentTime+lead;
+      voice.start(at);
+      if(comment)comment.start(at+voice.duration+gap);
+      return at;
+    }
     async function renderAndDownload() {
       if(exportBusy||xImageBusy)return false;
       const recOnly=recitationOnly();
@@ -3445,29 +3470,33 @@
         if (!customBgVideo && !customBgImg && Object.prototype.hasOwnProperty.call(PHOTO_SCENES,selectedBackground)) {
           if (!await ensureNaturePhoto(selectedBackground)) { await audioCtx.close(); throw new Error('تعذر تحميل الخلفية الواقعية؛ أعد المحاولة أو اختر خلفية أخرى.'); }
         }
-        ayahAudio = new Audio();
+        const lead=recOnly?0:0.12;
+        if(!recOnly)ayahAudio=await bufferedClip(audioCtx,ayahAudioUrl,'التلاوة');
+        else {
+          ayahAudio = new Audio();
         ayahAudio.crossOrigin = 'anonymous';
         await loadVerifiedMedia(ayahAudio,ayahAudioUrl,'التلاوة');
+        }
         const ayahDur = ayahAudio.duration;
         if(recOnly)checkVerseDuration(activeVerseTimeline(),ayahDur);
-        ayahAudio.onerror=()=>{playbackError=Error('انقطع صوت التلاوة أثناء التصدير.');};
+        if(recOnly)ayahAudio.onerror=()=>{playbackError=Error('انقطع صوت التلاوة أثناء التصدير.');};
 
         insightAudio = null;
         let insightDur = 0;
         if (!recOnly && processedInsightUrl) {
-          insightAudio = new Audio();
-          await loadVerifiedMedia(insightAudio,processedInsightUrl,'صوت البصيرة');
+          insightAudio=await bufferedClip(audioCtx,processedInsightUrl,'صوت البصيرة');
+
           insightDur = insightAudio.duration;
-          insightAudio.onerror=()=>{playbackError=Error('انقطع صوت البصيرة أثناء التصدير.');};
+
         }
 
         const revealMode = textAnimSelect.value === 'reveal';
-        const [aClock, iClock] = recOnly?[null,null]:await Promise.all([buildRevealClock(audioCtx, ayahAudio.src), buildRevealClock(audioCtx, insightAudio?.src)]);
+        const [aClock, iClock] = recOnly?[null,null]:await Promise.all([buildRevealClock(audioCtx, ayahAudio.src,ayahAudio.buffer), buildRevealClock(audioCtx, insightAudio?.src,insightAudio?.buffer)]);
         const silentDur = !recOnly && revealMode && !insightAudio ? silentReadingDuration(insightText.value) : 0;
         let ayahEndedAt = null;
         const pauseBetween = insightAudio ? (Number(pauseGapSlider.value) || 0.6) : 0;
         const tailSeconds = recOnly?0.5:2.5;
-        const totalDuration = ayahDur + pauseBetween + insightDur + silentDur + tailSeconds;
+        const totalDuration = lead + ayahDur + pauseBetween + insightDur + silentDur + tailSeconds;
         const durationError=platformDurationError(profile,totalDuration);
         if(durationError)throw Error(durationError);
         if(!recOnly && totalDuration>=59){
@@ -3501,14 +3530,14 @@
 
         const g1 = audioCtx.createGain();
         g1.gain.value = (Number(reciterVolSlider.value) || 100) / 100;
-        const src1 = audioCtx.createMediaElementSource(ayahAudio);
+        const src1 = recOnly?audioCtx.createMediaElementSource(ayahAudio):ayahAudio.node;
         src1.connect(g1);
         g1.connect(analyser);
 
         if (insightAudio) {
           const g2 = audioCtx.createGain();
           g2.gain.value = (Number(insightVolSlider.value) || 115) / 100;
-          const src2 = audioCtx.createMediaElementSource(insightAudio);
+          const src2 = insightAudio.node;
           src2.connect(g2);
           g2.connect(analyser);
         }
@@ -3550,10 +3579,12 @@
         window.addEventListener('pagehide',interruptRecording);
         recordingStarted=performance.now();
         recorder.start(250);
-        await ayahAudio.play();
+        if(recOnly)await ayahAudio.play();
+        else if(audioCtx.state!=='running')throw Error('توقف محرك الصوت، أعد التصدير.');
+        const audioStart=recOnly?0:startBufferedClips(audioCtx,ayahAudio,insightAudio,pauseBetween,lead);
         if(playbackError)throw playbackError;
 
-        let insightStarted = false;
+        
         let weightedAyahProg = 0;
         let weightedInsightProg = 0;
         let lastNow = performance.now();
@@ -3563,7 +3594,8 @@
           if(playbackError||exportSnapshot()!==snapshot){playbackError=playbackError||Error('تغير محتوى الحلقة أثناء التصدير.');stopRecording();return;}
           const dt = Math.min(0.08, (now - lastNow) / 1000);
           lastNow = now;
-          const elapsed = (now - startTime) / 1000;
+          if(!recOnly&&audioCtx.state!=='running'){playbackError=Error('توقف محرك الصوت أثناء التصدير.');stopRecording();return;}
+          const elapsed = recOnly?(now-startTime)/1000:Math.max(0,audioCtx.currentTime-audioStart);
 
           analyser.getByteFrequencyData(freqData);
           let sum = 0;
@@ -3590,10 +3622,6 @@
             aProg = revealMode ? revealProgress(aClock, adjA, ayahDur) : weightedAyahProg;
             iProg = insightAudio ? 0.0 : 1.0;
           } else if (insightAudio && elapsed >= ayahDur + pauseBetween && !insightAudio.ended && insightAudio.currentTime < insightDur) {
-            if (!insightStarted) {
-              insightStarted = true;
-              insightAudio.play().catch(()=>{playbackError=Error('تعذر تشغيل صوت البصيرة.');});
-            }
             phase = 'insight';
             aProg = 1.0;
             const adjI = Math.max(0, insightAudio.currentTime + offset);
@@ -3627,11 +3655,11 @@
 
           drawFrame(elapsed, avgLevel, phase, aProg, iProg,recOnly?ayahAudio.currentTime:0);
 
-          const pct = Math.min(100, Math.round((elapsed / totalDuration) * 100));
+          const pct = Math.min(100, Math.round(((elapsed + lead) / totalDuration) * 100));
           progressFill.style.width = pct + '%';
-          showStatus(renderStatus, `🎥 جاري توليد الفيديو: ${pct}% (${Math.ceil(Math.max(0, totalDuration - elapsed))} ثانية متبقية)`, '');
+          showStatus(renderStatus, `🎥 جاري توليد الفيديو: ${pct}% (${Math.ceil(Math.max(0, totalDuration - lead - elapsed))} ثانية متبقية)`, '');
 
-          if (elapsed < totalDuration || (!recOnly && revealMode && !insightAudio && (ayahEndedAt === null || elapsed - ayahEndedAt < silentDur + tailSeconds))) {
+          if (elapsed + lead < totalDuration || (!recOnly && revealMode && !insightAudio && (ayahEndedAt === null || elapsed - ayahEndedAt < silentDur + tailSeconds))) {
             animId = requestAnimationFrame(loop);
           } else {
             cancelAnimationFrame(animId);
