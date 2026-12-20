@@ -639,6 +639,7 @@
         </div>
         </div>
           <small id="platformProfileHint" style="display:block;color:var(--muted);margin:7px 0;"></small>
+        <div id="durationEstimate" role="status" aria-live="polite" aria-atomic="true" style="margin:12px 0;padding:12px;border:1px solid var(--border);border-radius:12px;font-size:14px;line-height:1.8">تظهر مدة الفيديو المتوقعة بعد جلب التلاوة.</div>
         <button type="button" class="btn btn-green" id="renderBtn">🎬 توليد وتحميل الفيديو جاهزاً للنشر</button>
       </div>
       <button type="button" hidden class="btn btn-outline" id="pauseJob">إيقاف مؤقت والاحتفاظ بالتقدم</button>
@@ -1067,6 +1068,7 @@
       return {title,desc:[opening,teaser,details,identity,follow,hashtags,credit].join('\n\n')};
     }
     function updateSEO(){
+      queueMicrotask(refreshEstimate);
       const profile=exportProfile(),p=metadataPlatform.value;
       $('youtubePlatformLabel').textContent=recitationOnly()?'YouTube (حتى 5 دقائق عند اختياره وحده)':'YouTube Shorts';
       metadataPlatform.querySelector('option[value="youtube"]').textContent=recitationOnly()?'YouTube':'YouTube Shorts';
@@ -1870,6 +1872,7 @@
       normalizeNarration(result);return audioBufferToWavBlob(result);
     }
     function clearVoiceUrls(){
+      queueMicrotask(refreshEstimate);
       insightPlayer.pause();insightPlayer.removeAttribute('src');insightPlayer.load();
       if(processedInsightUrl)URL.revokeObjectURL(processedInsightUrl);
       if(originalInsightUrl)URL.revokeObjectURL(originalInsightUrl);
@@ -1888,7 +1891,7 @@
         insightPlayer.src=processedInsightUrl;insightAudioControls.style.display='block';
         showStatus(recStatus,'✅ الصوت المعدل جاهز. قارن بالأصلي قبل اعتماد الفيديو.','ok');
       }catch(e){if(rev===voiceRevision)showStatus(recStatus,'⚠️ تعذر معالجة الصوت: '+e.message+' — جرّب الصوت الطبيعي أو أعد التسجيل.','err');}
-      finally{if(rev===voiceRevision)voiceBusy=false;}
+      finally{if(rev===voiceRevision){voiceBusy=false;refreshEstimate();}}
     }
     voiceEffectSelect.addEventListener('change',()=>{
       if(voiceEffectSelect.value!=='custom')setVoiceControls(voicePresets[voiceEffectSelect.value]);
@@ -1980,6 +1983,7 @@
     function episodeKey(){return JSON.stringify([selectedReference()?.key||null,insightText.value.trim()]);}
     function stopContentPreview(){if(livePreviewStopFn){livePreviewStopFn();livePreviewStopFn=null;}audioPlayer.pause();}
     function clearRecitation(){
+      queueMicrotask(refreshEstimate);
       audioPlayer.pause();audioPlayer.removeAttribute('src');audioPlayer.load();
       if(ayahAudioUrl)URL.revokeObjectURL(ayahAudioUrl);
       ayahAudioUrl=null;verifiedRecitation=null;localAudioInput.value='';
@@ -2464,6 +2468,60 @@
       return count ? Math.max(3, count / 2.5) : 0;
     }
 
+    function recordingTimes(only,ayahDur,insightDur,reveal){
+      const lead=only?0:0.12,tailSeconds=only?0.5:2.5;
+      const pauseBetween=insightDur?(Number(pauseGapSlider.value)||0.6):0;
+      const silentDur=!only&&reveal&&!insightDur?silentReadingDuration(insightText.value):0;
+      const totalDuration=lead+ayahDur+pauseBetween+insightDur+silentDur+tailSeconds;
+      return {lead,tailSeconds,pauseBetween,silentDur,totalDuration};
+    }
+    function durationLabel(seconds){
+      const n=Math.ceil(seconds-1e-8);
+      return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
+    }
+    function estimateBand(seconds){
+      return seconds>60+1e-8?2:seconds>58+1e-8?1:0;
+    }
+    function refreshEstimate(){
+      const box=$('durationEstimate'),r=selectedReference(),only=recitationOnly();
+      const note=message=>{box.style.borderColor='var(--border)';box.textContent=message;};
+      if(!r||!verifiedRecitation||verifiedRecitation.key!==r.key||verifiedRecitation.reciter!==r.reciter||
+         !ayahAudioUrl||audioPlayer.src!==ayahAudioUrl)
+        return note('تظهر مدة الفيديو المتوقعة بعد جلب التلاوة.');
+      const a=audioPlayer.duration;
+      if(audioPlayer.error)return note('تعذرت قراءة مدة التلاوة.');
+      if(audioPlayer.readyState<1||!Number.isFinite(a)||a<=0)return note('جارٍ حساب مدة التلاوة…');
+      if(!only&&!voiceReadyForVideo())return note('تظهر المدة بعد تجهيز تعليق مطابق للحلقة أو حذفه.');
+      let voice=0;
+      if(!only&&processedInsightUrl){
+        if(insightPlayer.src!==processedInsightUrl)return note('ارجع إلى الصوت المعالج لعرض المدة.');
+        if(insightPlayer.error)return note('تعذرت قراءة مدة التعليق.');
+        voice=insightPlayer.duration;
+        if(insightPlayer.readyState<1||!Number.isFinite(voice)||voice<=0)return note('جارٍ حساب مدة التعليق…');
+      }
+      const t=recordingTimes(only,a,voice,textAnimSelect.value==='reveal');
+      const direct=only&&navigator.locks&&window.indexedDB&&window.VideoEncoder&&window.AudioEncoder&&
+        typeof DirectCodec!=='undefined'&&typeof directMovie!=='undefined';
+      const seconds=direct?Math.ceil(a*30)/30:t.totalDuration;
+      const band=estimateBand(seconds),color=['#6ee7b7','#fcd34d','#fda4af'][band];
+      const row=(msg,accent=false)=>{
+        const line=document.createElement('div');line.textContent=msg;
+        if(accent){line.style.color=color;line.style.fontWeight='bold';}
+        box.append(line);
+      };
+      const sec=n=>Number(n.toFixed(2))+' ث';
+      box.replaceChildren();box.style.borderColor=color;
+      row('مدة الفيديو المتوقعة'+(direct?' بالتصدير المباشر':'')+' ≈ ‎'+durationLabel(seconds)+'‎',true);
+      const parts=['التلاوة '+sec(a)];
+      if(voice)parts.push('التعليق '+sec(voice),'الفاصل '+sec(t.pauseBetween));
+      if(t.silentDur)parts.push('قراءة البصيرة '+sec(t.silentDur));
+      if(!direct)parts.push((only?'النهاية ':'التهيئة والنهاية ')+sec(t.lead+t.tailSeconds));
+      row(parts.join(' · '));
+      if(direct)row('التسجيل العادي مع النهاية ≈ ‎'+durationLabel(t.totalDuration)+'‎');
+      if(direct&&!wideRecitation()&&seconds<=60&&t.totalDuration>60)row('التسجيل العادي يتجاوز الدقيقة وقد يُحظر على Shorts مع مطالبة Content ID نشطة.');
+      if(!wideRecitation()&&band===2)row('يتجاوز دقيقة. قد يُحظر على YouTube Shorts عند وجود مطالبة Content ID نشطة.');
+      else if(!wideRecitation()&&band===1)row('قريب من الدقيقة. راجع المدة بعد التصدير.');
+    }
     async function buildRevealClock(audioCtx, url, decoded) {
       if (textAnimSelect.value !== 'reveal' || !energySyncToggle.checked || !url) return null;
       try {
@@ -3470,7 +3528,7 @@
         if (!customBgVideo && !customBgImg && Object.prototype.hasOwnProperty.call(PHOTO_SCENES,selectedBackground)) {
           if (!await ensureNaturePhoto(selectedBackground)) { await audioCtx.close(); throw new Error('تعذر تحميل الخلفية الواقعية؛ أعد المحاولة أو اختر خلفية أخرى.'); }
         }
-        const lead=recOnly?0:0.12;
+
         if(!recOnly)ayahAudio=await bufferedClip(audioCtx,ayahAudioUrl,'التلاوة');
         else {
           ayahAudio = new Audio();
@@ -3492,11 +3550,8 @@
 
         const revealMode = textAnimSelect.value === 'reveal';
         const [aClock, iClock] = recOnly?[null,null]:await Promise.all([buildRevealClock(audioCtx, ayahAudio.src,ayahAudio.buffer), buildRevealClock(audioCtx, insightAudio?.src,insightAudio?.buffer)]);
-        const silentDur = !recOnly && revealMode && !insightAudio ? silentReadingDuration(insightText.value) : 0;
         let ayahEndedAt = null;
-        const pauseBetween = insightAudio ? (Number(pauseGapSlider.value) || 0.6) : 0;
-        const tailSeconds = recOnly?0.5:2.5;
-        const totalDuration = lead + ayahDur + pauseBetween + insightDur + silentDur + tailSeconds;
+        const {lead,silentDur,pauseBetween,tailSeconds,totalDuration}=recordingTimes(recOnly,ayahDur,insightDur,revealMode);
         const durationError=platformDurationError(profile,totalDuration);
         if(durationError)throw Error(durationError);
         if(!recOnly && totalDuration>=59){
@@ -4452,6 +4507,13 @@
         if(session.entries.every(e=>['approved','already'].includes(e.state)))$('ai03BatchPanel').open=false;
       }catch(e){ai03BatchStatus('لم تُعتمد الحلقة: '+e.message,'err');}
     }
+    for(const player of [audioPlayer,insightPlayer]){
+      for(const ev of ['loadedmetadata','durationchange','emptied','error'])player.addEventListener(ev,refreshEstimate);
+    }
+    for(const field of [pauseGapSlider,textAnimSelect,insightText,reciterSelect,surahSelect,ayahFrom,ayahTo,$('recitationFormat')]){
+      for(const ev of ['input','change'])field.addEventListener(ev,()=>queueMicrotask(refreshEstimate));
+    }
+    window.addEventListener('load',refreshEstimate);
     $('productionMode').addEventListener('change',e=>setProductionMode(e.target.value));
     function restoreReview(onDemand){
       if(recitationOnly()||ai03BatchSession||ai03Busy||ai03BatchUnavailable())return;
