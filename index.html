@@ -2092,7 +2092,7 @@
     function setProductionMode(mode){
       if(!['insight','recitation'].includes(mode))return false;
       if(mode===productionMode){$('productionMode').value=mode;return true;}
-      if(exportBusy||batchBusy||xImageBusy||fetchBusy||isRecording||voiceBusy||ai03Busy||liveAudioPreviewBtn.textContent.includes('إيقاف الصوت')){$('productionMode').value=productionMode;showStatus(renderStatus,'⚠️ أوقف المعاينة أو انتظر انتهاء العملية الحالية أولاً.','err');return false;}
+      if(exportBusy||batchBusy||xImageBusy||fetchBusy||isRecording||voiceBusy||ai03Busy){$('productionMode').value=productionMode;showStatus(fetchStatus,'⚠️ انتظر انتهاء العملية الحالية قبل تغيير نوع المحتوى.','err');return false;}
       stopContentPreview();if(previewAnimId){cancelAnimationFrame(previewAnimId);previewAnimId=null;testAnimBtn.textContent='▶ معاينة سريعة';}
       productionMode=mode;$('productionMode').value=mode;syncRecitationFormat();
       const only=recitationOnly();
@@ -3315,23 +3315,35 @@
       const versePreview=recitationOnly(),previewSnapshot=versePreview?exportSnapshot():null;
       liveAudioPreviewBtn.textContent = '⏹ إيقاف الصوت';
       const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const cancelSetup=()=>{
+        if(livePreviewStopFn!==cancelSetup)return;
+        livePreviewStopFn=null;
+        liveAudioPreviewBtn.textContent='🎧 معاينة مع الصوت';
+        audioCtx.close().catch(()=>{});
+      };
+      livePreviewStopFn=cancelSetup;
+      try{
       await audioCtx.resume();
+      if(livePreviewStopFn!==cancelSetup)return;
 
       const aEl = new Audio();
       aEl.crossOrigin = 'anonymous';
       aEl.src = ayahAudioUrl || audioPlayer.src;
       await new Promise(r => { aEl.onloadedmetadata = r; aEl.onerror = r; });
+      if(livePreviewStopFn!==cancelSetup)return;
 
       let iEl = null;
       if (!recitationOnly() && processedInsightUrl) {
         iEl = new Audio();
         iEl.src = processedInsightUrl;
         await new Promise(r => { iEl.onloadedmetadata = r; iEl.onerror = r; });
+      if(livePreviewStopFn!==cancelSetup)return;
       }
 
       const revealMode = textAnimSelect.value === 'reveal';
       const [aClock, iClock] = versePreview?[null,null]:await Promise.all([buildRevealClock(audioCtx, aEl.src), buildRevealClock(audioCtx, iEl?.src)]);
-      if(versePreview){try{if(exportSnapshot()!==previewSnapshot||contentSafetyError())throw Error('تغير المحتوى؛ أعد المعاينة.');if(!Number.isFinite(aEl.duration)||aEl.duration<=0)throw Error('تعذر قراءة مدة التلاوة.');checkVerseDuration(activeVerseTimeline(),aEl.duration);}catch(e){aEl.pause();await audioCtx.close();liveAudioPreviewBtn.textContent='🎧 معاينة مع الصوت';showStatus(renderStatus,'⚠️ '+e.message,'err');return;}}
+      if(livePreviewStopFn!==cancelSetup)return;
+      if(versePreview){try{if(exportSnapshot()!==previewSnapshot||contentSafetyError())throw Error('تغير المحتوى؛ أعد المعاينة.');if(!Number.isFinite(aEl.duration)||aEl.duration<=0)throw Error('تعذر قراءة مدة التلاوة.');checkVerseDuration(activeVerseTimeline(),aEl.duration);}catch(e){cancelSetup();showStatus(renderStatus,'⚠️ '+e.message,'err');return;}}
       const silentDur = !recitationOnly() && revealMode && !iEl ? silentReadingDuration(insightText.value) : 0;
       
       const analyser = audioCtx.createAnalyser();
@@ -3381,9 +3393,8 @@
       const aDur=aEl.duration,iDur=iEl?iEl.duration:0;
       const start=aDur+(iEl?gap:0);
       const total=versePreview?aDur:start+(iEl?iDur:revealMode?silentDur+2.5:1.2);
-      if(!Number.isFinite(total)||aDur<=0||(iEl&&iDur<=0)||exportBusy||batchBusy||livePreviewStopFn){
-        aEl.pause();audioCtx.close().catch(()=>{});
-        if(!livePreviewStopFn)liveAudioPreviewBtn.textContent='🎧 معاينة مع الصوت';
+      if(!Number.isFinite(total)||aDur<=0||(iEl&&iDur<=0)||exportBusy||batchBusy){
+        cancelSetup();
         return;
       }
       let phase='ayah',anchor=0;
@@ -3495,6 +3506,11 @@
         }
       }
       rafId = requestAnimationFrame(tick);
+      }catch(error){
+        if(livePreviewStopFn!==cancelSetup)return;
+        cancelSetup();
+        showStatus(renderStatus,'تعذّر تجهيز المعاينة.','err');
+      }
     });
 
     ['play','timeupdate','seeked','ended'].forEach(event=>audioPlayer.addEventListener(event,()=>{
