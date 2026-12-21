@@ -3618,6 +3618,9 @@
       if(comment)comment.start(at+voice.duration+gap);
       return at;
     }
+    function exportElapsed(start){
+      return ((performance.now()-start)/1000).toFixed(1)+' ثانية';
+    }
     async function renderAndDownload() {
       if(exportBusy||xImageBusy)return false;
       const recOnly=recitationOnly();
@@ -3793,6 +3796,7 @@
         let weightedAyahProg = 0;
         let weightedInsightProg = 0;
         let lastNow = performance.now();
+        let lastPercent=-1,lastRemaining=-1;
         const startTime = performance.now();
         const offset = Number(syncOffsetSlider.value) || 0;
         function loop(now) {
@@ -3861,8 +3865,12 @@
           drawFrame(elapsed, avgLevel, phase, aProg, iProg,recOnly?ayahAudio.currentTime:0);
 
           const pct = Math.min(100, Math.round(((elapsed + lead) / totalDuration) * 100));
-          progressFill.style.width = pct + '%';
-          showStatus(renderStatus, `🎥 جاري توليد الفيديو: ${pct}% (${Math.ceil(Math.max(0, totalDuration - lead - elapsed))} ثانية متبقية)`, '');
+          const remaining=Math.ceil(Math.max(0,totalDuration-lead-elapsed));
+          if(pct!==lastPercent||remaining!==lastRemaining){
+            if(pct!==lastPercent)progressFill.style.width=pct+'%';
+            showStatus(renderStatus,'🎥 جاري توليد الفيديو: '+pct+'% ('+remaining+' ثانية متبقية)','');
+            lastPercent=pct;lastRemaining=remaining;
+          }
 
           if (elapsed + lead < totalDuration || (!recOnly && revealMode && !insightAudio && (ayahEndedAt === null || elapsed - ayahEndedAt < silentDur + tailSeconds))) {
             animId = requestAnimationFrame(loop);
@@ -3909,7 +3917,7 @@
         finally{if(localCopy)await localCopy;}
 
         progressFill.style.width = '100%';
-        showStatus(renderStatus, '✅ تم إنشاء ملف واحد وطلب تنزيله للمنصات: '+profile.platforms.map(p=>recOnly&&p==='youtube'?'YouTube':PLATFORM_RULES[p].label).join('، ')+' — '+profile.width+'×'+profile.height+' '+ext.toUpperCase()+'. '+(preferredCodec(recorder.mimeType||'')?'الترميز H.264/AAC.':'تنبيه: الترميز المفضل H.264/AAC غير مؤكد؛ تحقق من قبول الملف في المنصة قبل النشر.')+' اختر بيانات كل منصة بالأسفل.','ok');
+        showStatus(renderStatus, '✅ تم إنشاء ملف واحد وطلب تنزيله للمنصات: '+profile.platforms.map(p=>recOnly&&p==='youtube'?'YouTube':PLATFORM_RULES[p].label).join('، ')+' — '+profile.width+'×'+profile.height+' '+ext.toUpperCase()+'. '+(preferredCodec(recorder.mimeType||'')?'الترميز H.264/AAC.':'تنبيه: الترميز المفضل H.264/AAC غير مؤكد؛ تحقق من قبول الملف في المنصة قبل النشر.')+' زمن التسجيل والتجهيز النهائي '+exportElapsed(recordingStarted)+'. اختر بيانات كل منصة بالأسفل.','ok');
         return true;
       } catch (err) {
         showStatus(renderStatus, '⚠️ ' + err.message, 'err');return false;
@@ -4706,6 +4714,6 @@
   <script src="./direct-mp4.js"></script>
   <script src="./codec.js"></script>
   <script src="./checkpoint.js"></script>
-  <script src="./recitation-export.js?v=counter1"></script>
+  <script src="./recitation-export.js?v=timing1"></script>
 </body>
 </html>

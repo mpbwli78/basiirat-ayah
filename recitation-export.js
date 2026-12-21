@@ -63,6 +63,7 @@
     }
     const info=await DirectCodec.inspect(wav),seconds=info.samples/info.rate;
     const j={...info,item,width:profile.width,height:profile.height,platforms:profile.platforms,
+      motion24:kind==='video'&&['builtin:river','builtin:sun'].includes(bgActiveLibraryId),
       timeline:activeVerseTimeline(),showVerseCounter:true,version:1,reader:ai03Reader(),label:getRefString(),kind,
       scene:resolvedBackground(),theme:currentTheme,brand:brandFooterInput.value,cinema:cinemaStyleSelect.value,
       wave:waveToggle.checked,size:Number(ayahSizeSlider.value)||54,audio:false,next:0};
@@ -92,6 +93,15 @@
       v.onseeked=()=>finish(v.readyState<2);v.onerror=()=>finish(true);v.currentTime=at;
     });
   }
+  // The bundled 24 fps clips and 30 fps output align exactly every half second.
+  // The following output frame still uses that same background. Never skip drawing the text.
+  async function positionBackground(scene,i,t){
+    const v=scene.video;
+    if(scene.motion24===true && v.duration===8 && i%15===1 && scene.lastDrawIndex===i-1 &&
+       v.paused && !v.seeking && v.readyState>=2 && Math.abs(v.currentTime-((i-1)/30)%8)<.0001)return;
+    await seek(v,t);
+    scene.lastDrawIndex=i;
+  }
   async function surface(j,assets){
     const canvas=document.createElement('canvas');canvas.width=j.width;canvas.height=j.height;
     const ctx=canvas.getContext('2d',{alpha:false});
@@ -112,6 +122,7 @@
     return scene;
   }
   async function work(j){
+    const sessionStart=performance.now(),rebuild=j.next===j.frames,continued=j.next>0||j.audio;
     validate(j);
     let a=j.audio?await ExportStore.read('audio'):null;
     if(j.next<j.frames){
@@ -129,7 +140,7 @@
         const first=j.next?await ExportStore.read(0):null;
         let config=first?.config;
         const draw=async(i,t)=>{
-          if(scene.video)await seek(scene.video,t);
+          if(scene.video)await positionBackground(scene,i,t);
           stop();
           drawFrame(t,a.levels[i]/255,'ayah',0,0,t,scene);
           return scene.canvas;
@@ -156,7 +167,8 @@
     stop();
     const name='basiirat-recitation-'+x.s+'-'+x.a1+'-'+x.a2+'-'+x.reciter+(x.wide?'-16x9':'')+'.mp4';
     archiveDownload(file,name,'video',j.platforms,x);
-    say('تم طلب التنزيل. تحقق من الملف ثم احذف النسخة المؤقتة لتحرير المساحة.','ok');
+    const timing=rebuild?'زمن إعادة التجميع':continued?'زمن هذه الجلسة بعد الاستئناف':'زمن التصدير المباشر';
+    say(timing+' '+exportElapsed(sessionStart)+' · تم طلب التنزيل. تحقق من الملف ثم احذف النسخة المؤقتة لتحرير المساحة.','ok');
   }
   async function run(resume){
     let normal=false;
