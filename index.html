@@ -249,6 +249,19 @@
       50% { opacity: 0.55; }
       100% { opacity: 1; }
     }
+    #mobileJump,.phoneFold{display:none}
+    #studioPreview,#studioExport{scroll-margin-top:12px}
+    @media(max-width:760px){
+      #mobileJump{display:flex;gap:8px;margin-top:10px}
+      #mobileJump button,.phoneFold{flex:1;min-height:44px;border:1px solid var(--border);background:#17243b;color:#fff;font:inherit;font-weight:700;border-radius:12px;cursor:pointer}
+      .phoneFold{display:flex;align-items:center;justify-content:space-between;width:100%;margin:10px 0;padding:10px 12px;color:var(--gold)}
+      .phoneFold::after{content:'＋'}
+      .phoneFold[aria-expanded=true]::after{content:'−'}
+      .phoneFold[aria-expanded=false]+div,body.onlyVerseUI .insightSetting{display:none}
+      #studioPreview .step-title{flex-wrap:wrap}
+      #studioPreview .step-title>div:last-child{width:100%}
+      #studioPreview .step-title button{flex:1;min-height:44px}
+    }
   </style>
 </head>
 <body>
@@ -375,12 +388,16 @@
           <input type="file" id="localAudioInput" accept="audio/*" style="display:none;" />
         </label>
       </div>
+      <nav id="mobileJump" aria-label="انتقال سريع">
+        <button type="button" data-jump="studioPreview">إلى المعاينة</button>
+        <button type="button" data-jump="studioExport">إلى التصدير</button>
+      </nav>
     </div>
 
     <!-- 2. النص والبصيرة والتعليق الصوتي وموازنة الأصوات -->
     <div class="card">
       <div class="step-title">
-        <div class="step-left"><span class="step-num">2</span> النص والبصيرة + تسجيل ومُغيّر الصوت</div>
+        <div class="step-left"><span class="step-num">2</span> <span id="textStepName">النص والبصيرة + تسجيل ومُغيّر الصوت</span></div>
       </div>
 
       <label>نص الآية / الآيات</label>
@@ -497,9 +514,11 @@
     <!-- 3. المزامنة الذكية وحركة النص والخلفية -->
     <div class="card">
       <div class="step-title">
-        <div class="step-left"><span class="step-num">3</span> المزامنة الذكية + حركة النص والخلفية</div>
+        <div class="step-left"><span class="step-num">3</span> <span id="visualStepName">المزامنة الذكية + حركة النص والخلفية</span></div>
       </div>
 
+      <button class="phoneFold" type="button" aria-controls="styleOptions" aria-expanded="false">القوالب والألوان والمزامنة</button>
+      <div id="styleOptions">
       <label>قوالب هوية سريعة</label>
       <div class="presets-4">
         <button type="button" class="btn btn-outline" data-quick="night|rays">خشوع ليلي</button>
@@ -508,6 +527,7 @@
         <button type="button" class="btn btn-outline" data-quick="desert|calm">دفء ذهبي</button>
       </div>
 
+      <div class="insightSetting">
       <label>حركة النص المتزامنة مع نطق القارئ والمعلق</label>
       <select id="textAnimSelect">
         <option value="reveal" selected>ظهور الكلمات مع النطق (توقيت تقديري)</option>
@@ -527,6 +547,7 @@
         </div>
       </div>
 
+      </div>
       <label>لون الخلفية المتحركة</label>
       <div class="themes">
         <button type="button" class="theme-btn active" data-theme="night" style="background:linear-gradient(180deg,#0f172a,#1e3a8a);">ليل هادئ</button>
@@ -542,6 +563,7 @@
       </select>
       <small style="display:block;color:var(--muted);margin-bottom:9px">يتغير الإخراج دون تغيير توقيت الكلمات أو اختيار القارئ أو الخلفية.</small>
 
+      </div>
       <label>نمط حركة الخلفية</label>
       <select id="bgMotionSelect">
         <option value="auto-photo">✨ اختيار ذكي حسب موضوع البصيرة</option>
@@ -602,12 +624,14 @@
         <div id="bgLibraryList" style="display:grid;gap:8px;margin-top:8px"></div>
       </details>
 
+      <button class="phoneFold" type="button" aria-controls="typeOptions" aria-expanded="false">الخط والتوقيع والموجة الصوتية</button>
+      <div id="typeOptions">
       <div class="row-2">
         <div class="slider-box">
           <div class="slider-head"><span>حجم خط الآية (نسبي)</span><span id="ayahSizeVal">54</span></div>
           <input type="range" id="ayahSizeSlider" min="34" max="72" value="54" />
         </div>
-        <div class="slider-box">
+        <div class="slider-box insightSetting">
           <div class="slider-head"><span>حجم خط البصيرة (نسبي)</span><span id="insightSizeVal">40</span></div>
           <input type="range" id="insightSizeSlider" min="28" max="54" value="40" />
         </div>
@@ -621,10 +645,11 @@
         <span>إظهار موجة صوتية تتفاعل حياً مع التلاوة والتعليق</span>
         <input type="checkbox" id="waveToggle" checked />
       </div>
+      </div>
     </div>
 
     <!-- 4. المعاينة والتوليد وبيانات النشر -->
-    <div class="card">
+    <div class="card" id="studioPreview" tabindex="-1">
       <div class="step-title">
         <div class="step-left"><span class="step-num">4</span> المعاينة والتوليد وبيانات النشر</div>
         <div style="display:flex; gap:6px;">
@@ -646,7 +671,7 @@
         <audio id="audioPlayer" controls style="width:100%; border-radius:10px; display:none;"></audio>
       </div>
 
-      <div style="margin-top:12px;">
+      <div id="studioExport" tabindex="-1" style="margin-top:12px;">
         <div id="recitationFormatBox" hidden>
             <label for="recitationFormat">شكل فيديو التلاوة</label>
             <select id="recitationFormat">
@@ -2095,6 +2120,9 @@
       if(exportBusy||batchBusy||xImageBusy||fetchBusy||isRecording||voiceBusy||ai03Busy){$('productionMode').value=productionMode;showStatus(fetchStatus,'⚠️ انتظر انتهاء العملية الحالية قبل تغيير نوع المحتوى.','err');return false;}
       stopContentPreview();if(previewAnimId){cancelAnimationFrame(previewAnimId);previewAnimId=null;testAnimBtn.textContent='▶ معاينة سريعة';}
       productionMode=mode;$('productionMode').value=mode;syncRecitationFormat();
+      document.body.classList.toggle('onlyVerseUI',recitationOnly());
+      $('textStepName').textContent=recitationOnly()?'نص التلاوة':'النص والبصيرة + تسجيل ومُغيّر الصوت';
+      $('visualStepName').textContent=recitationOnly()?'الخلفية وتنسيق التلاوة':'المزامنة الذكية + حركة النص والخلفية';
       const only=recitationOnly();
       if(!selectedReference()){invalidateReference();showStatus(fetchStatus,'⚠️ اختر نطاقًا صالحًا للوضع الحالي ثم اجلب الآيات والتلاوة.','err');}
       $('insightModePanel').style.display=only?'none':'';
@@ -4630,6 +4658,14 @@
       for(const ev of ['input','change'])field.addEventListener(ev,()=>queueMicrotask(refreshEstimate));
     }
     window.addEventListener('load',refreshEstimate);
+    document.querySelectorAll('.phoneFold').forEach(btn=>btn.addEventListener('click',()=>{
+      btn.setAttribute('aria-expanded',String(btn.getAttribute('aria-expanded')!=='true'));
+    }));
+    document.querySelectorAll('#mobileJump button').forEach(btn=>btn.addEventListener('click',()=>{
+      const target=$(btn.dataset.jump);
+      target.focus({preventScroll:true});
+      target.scrollIntoView({block:'start',behavior:'instant'});
+    }));
     $('productionMode').addEventListener('change',e=>setProductionMode(e.target.value));
     function restoreReview(onDemand){
       if(recitationOnly()||ai03BatchSession||ai03Busy||ai03BatchUnavailable())return;
