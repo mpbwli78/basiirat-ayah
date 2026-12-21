@@ -63,7 +63,14 @@ function finalizeMp4Bytes(bytes, expectedSeconds) {
       const dd=f&8?u(p):def.duration;if(f&8)p+=4;const ds=f&16?u(p):def.size;if(f&16)p+=4;const df=f&32?u(p):def.flag;if(f&32)p+=4;check(p===h.e,'invalid fragment header');
       const dt=one(fc,'tfdt');check(ver(dt)===0||ver(dt)===1,'decode time version');let clock=ver(dt)===1?q(dt.p+4):u(dt.p+4),offset=null;
       for(const r of fc.filter(b=>b.t==='trun')){
-        const rf=flags(r),rv=ver(r),n=u(r.p+4);check((rv===0||rv===1)&&(rf&~0xf05)===0&&n>0&&n<=1000000,'unsupported run');p=r.p+8;
+        const rf=flags(r),rv=ver(r),n=u(r.p+4);
+        const supportedRun=(rv===0||rv===1)&&(rf&~0xf05)===0&&n>0&&n<=1000000;
+        check(supportedRun,supportedRun?'unsupported run':'unsupported run [MP4-RUN-DIAG-01; reason='+[
+          rv!==0&&rv!==1?'version':null,
+          (rf&~0xf05)!==0?'flags':null,
+          n===0?'empty':null,
+          n>1000000?'sample-limit':null
+        ].filter(Boolean).join('+')+'; track='+id+'/'+t.handler+'; samples='+n+'; version='+rv+'; flags=0x'+rf.toString(16).padStart(6,'0')+'; trunBytes='+(r.e-r.s)+'; moof='+m.s+'; trun='+r.s+']');p=r.p+8;
         if(rf&1){offset=base+i(p);p+=4;}check(offset!==null,'run missing data offset');
         const first=rf&4?u(p):df;if(rf&4)p+=4;check(!(rf&4)||!(rf&0x400),'conflicting sample flags');
         const start=offset;
