@@ -733,6 +733,13 @@
           <label for="publishNumber">رقم الحلقة في السلسلة</label>
           <input id="publishNumber" type="text" inputmode="numeric" maxlength="6" placeholder="أدخل رقم الحلقة">
           <small id="numberNotice" role="status"></small>
+          <details id="coverPanel" style="margin:12px 0">
+            <summary style="cursor:pointer;color:var(--gold);font-weight:700">غلاف الحلقة ومعاينته</summary>
+            <label><input id="includeCover" type="checkbox" checked style="width:auto"> إظهار الغلاف في بداية فيديو البصيرة</label>
+            <div id="coverImage"></div>
+            <small id="coverNote" role="status"></small>
+            <button type="button" class="btn btn-outline" id="saveCover">تنزيل الغلاف PNG</button>
+          </details>
           <label for="publishTrends">وسوم رائجة للمنصة المختارة (اختياري)</label>
           <input id="publishTrends" type="text" maxlength="84" placeholder="#وسم_مرتبط_بالحلقة">
           <small>أضف حتى وسمين بعد التحقق من رواجهما وارتباطهما بالحلقة. تُحفظ الأرقام على هذا المتصفح، والوسوم لهذه الجلسة فقط.</small>
@@ -1124,6 +1131,7 @@
     }
     function updateSEO(){
       queueMicrotask(refreshEstimate);
+      if($('coverPanel').open)queueMicrotask(()=>refreshEpisodeCover());
       const profile=exportProfile(),p=metadataPlatform.value;
       $('youtubePlatformLabel').textContent=recitationOnly()?'YouTube (حتى 5 دقائق عند اختياره وحده)':'YouTube Shorts';
       metadataPlatform.querySelector('option[value="youtube"]').textContent=recitationOnly()?'YouTube':'YouTube Shorts';
@@ -3618,6 +3626,78 @@
       if(comment)comment.start(at+voice.duration+gap);
       return at;
     }
+    function episodeCoverSpec(){
+      const item=ai03Current(),ref=selectedReference();
+      if(recitationOnly()||!item||!ref||!item.hook)return null;
+      const number=seriesNumbers()[ref.key]||null;
+      const range=item.a1===item.a2?'الآية '+item.a1:'الآيات '+item.a1+' إلى '+item.a2;
+      return {key:ref.key,number,title:item.hook,reference:'سورة '+SURAHS[item.s-1][0]+'  •  '+range,
+        scene:NATURE_SCENES[((number||item.a1)-1)%NATURE_SCENES.length]};
+    }
+    function paintEpisodeCover(spec){
+      const card=document.createElement('canvas');card.width=1080;card.height=1920;
+      const c=card.getContext('2d');
+      c.save();drawNatureScene(c,spec.scene,2,1080,1920);c.restore();
+      const tones=['#305fa0','#244862','#007879','#643b82','#126447','#bc561d'];
+      c.fillStyle=(tones[NATURE_SCENES.indexOf(spec.scene)]||'#234463')+'66';
+      c.fillRect(0,0,1080,1920);
+      const shade=c.createLinearGradient(0,0,0,1920);
+      for(const [p,a] of [[0,.08],[.23,.52],[.5,.88],[.72,.68],[1,.12]])shade.addColorStop(p,'rgba(4,13,29,'+a+')');
+      c.fillStyle=shade;c.fillRect(0,0,1080,1920);
+      const gold='#ffda79';
+      c.direction='rtl';c.textAlign='center';c.textBaseline='middle';
+      function line(text,y,size,color,max=870){
+        c.font='700 '+size+'px "Cairo", sans-serif';c.fillStyle=color;c.fillText(text,540,y,max);
+      }
+      let lines,size;
+      for(size=106;size>=36;size-=2){
+        c.font='700 '+size+'px "Cairo", sans-serif';
+        lines=buildWrappedLines(c,spec.title,860).lines.map(l=>l.words.join(' '));
+        if(lines.length*size*1.55<=580&&lines.every(l=>c.measureText(l).width<=860))break;
+      }
+      size=Math.max(size,36);
+      c.save();c.translate(540,355);c.strokeStyle=gold;c.lineWidth=4;
+      for(let n=0;n<2;n++){c.rotate(Math.PI/4);c.strokeRect(-28,-28,56,56);}
+      c.restore();
+      line('بصيرة آية',485,62,gold);
+      c.fillStyle=gold;
+      for(const x of [270,685])c.fillRect(x,484,125,3);
+      const step=Math.min(size*1.55,580/lines.length);
+      lines.forEach((l,i)=>line(l,905+(i-(lines.length-1)/2)*step,size,'#ffffff'));
+      line(spec.reference,1270,53,gold);
+      if(spec.number){
+        c.beginPath();c.roundRect(343,1350,394,104,52);c.fillStyle=gold;c.fill();
+        line('الحلقة '+spec.number,1400,50,'#08182c',355);
+      }
+      return card;
+    }
+    async function refreshEpisodeCover(download=false){
+      const panel=$('coverPanel'),target=$('coverImage'),note=$('coverNote');
+      target.replaceChildren();
+      if(!panel.open||recitationOnly())return;
+      const spec=episodeCoverSpec(),item=ai03Current();
+      if(!spec){note.textContent='اختر حلقة معتمدة أولًا.';return;}
+      note.textContent='جارٍ التحقق من الحلقة…';
+      try{
+        const error=await ai03Ready(item);
+        await document.fonts.ready;
+        const current=()=>panel.open&&JSON.stringify(spec)===JSON.stringify(episodeCoverSpec())&&JSON.stringify(item)===JSON.stringify(ai03Current());
+        if(!current())return;
+        if(error||ai03ApprovalError())throw Error(error||'راجع اعتماد الحلقة.');
+        const card=paintEpisodeCover(spec);
+        card.style.cssText='display:block;width:100%;max-width:230px;margin:10px auto;border-radius:14px';
+        card.setAttribute('aria-label',spec.title+' — '+spec.reference);
+        target.replaceChildren(card);
+        note.textContent=spec.number?'':'أدخل رقم الحلقة أعلاه لإظهاره على الغلاف.';
+        if(download){
+          const blob=await new Promise(resolve=>card.toBlob(resolve,'image/png'));
+          if(!blob||!current()||ai03ApprovalError())throw Error('أعد فتح الغلاف بعد التحقق من الحلقة.');
+          requestLocalDownload(blob,'basiirat-cover-'+(spec.number||spec.key.replaceAll(':','-'))+'.png');
+        }
+      }catch(e){note.textContent=e.message;}
+    }
+    $('coverPanel').addEventListener('toggle',()=>refreshEpisodeCover());
+    $('saveCover').addEventListener('click',()=>refreshEpisodeCover(true));
     function exportElapsed(start){
       return ((performance.now()-start)/1000).toFixed(1)+' ثانية';
     }
@@ -3758,6 +3838,9 @@
           customBgVideo.play();
         }
 
+        const coverSpec=!recOnly&&$('includeCover').checked?episodeCoverSpec():null;
+        const openingCover=coverSpec?paintEpisodeCover(coverSpec):null;
+        if(openingCover)ctx.drawImage(openingCover,0,0);
         const canvasStream = canvas.captureStream(30);
         combinedStream = new MediaStream([
           ...canvasStream.getVideoTracks(),
@@ -3781,12 +3864,13 @@
         };
         const recordingDone = new Promise(resolve => { recorder.onstop = resolve; recorder.onerror=e=>{playbackError=e.error||Error('تعذر تسجيل الفيديو');resolve();}; });
 
-        if (revealMode||recOnly) drawFrame(0, 0, 'ayah', 0, 0);
+        if (!openingCover&&(revealMode||recOnly)) drawFrame(0, 0, 'ayah', 0, 0);
         if(document.hidden)throw Error('افتح التطبيق وأبقِ الصفحة ظاهرة أثناء إنتاج الفيديو.');
         document.addEventListener('visibilitychange',recordingVisibilityChanged);
         window.addEventListener('pagehide',interruptRecording);
         recordingStarted=performance.now();
         recorder.start(250);
+        if(openingCover)ctx.drawImage(openingCover,0,0);
         if(recOnly)await ayahAudio.play();
         else if(audioCtx.state!=='running')throw Error('توقف محرك الصوت، أعد التصدير.');
         const audioStart=recOnly?0:startBufferedClips(audioCtx,ayahAudio,insightAudio,pauseBetween,lead);
@@ -3862,7 +3946,8 @@
             iProg = 1.0;
           }
 
-          drawFrame(elapsed, avgLevel, phase, aProg, iProg,recOnly?ayahAudio.currentTime:0);
+          if(openingCover&&audioCtx.currentTime<audioStart)ctx.drawImage(openingCover,0,0);
+          else drawFrame(elapsed, avgLevel, phase, aProg, iProg,recOnly?ayahAudio.currentTime:0);
 
           const pct = Math.min(100, Math.round(((elapsed + lead) / totalDuration) * 100));
           const remaining=Math.ceil(Math.max(0,totalDuration-lead-elapsed));
