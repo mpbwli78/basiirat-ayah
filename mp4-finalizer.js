@@ -64,15 +64,17 @@ function finalizeMp4Bytes(bytes, expectedSeconds) {
       const dt=one(fc,'tfdt');check(ver(dt)===0||ver(dt)===1,'decode time version');let clock=ver(dt)===1?q(dt.p+4):u(dt.p+4),offset=null;
       for(const r of fc.filter(b=>b.t==='trun')){
         const rf=flags(r),rv=ver(r),n=u(r.p+4);
-        const supportedRun=(rv===0||rv===1)&&(rf&~0xf05)===0&&n>0&&n<=1000000;
+        const supportedRun=(rv===0||rv===1)&&(rf&~0xf05)===0&&n<=1000000;
         check(supportedRun,supportedRun?'unsupported run':'unsupported run [MP4-RUN-DIAG-01; reason='+[
           rv!==0&&rv!==1?'version':null,
           (rf&~0xf05)!==0?'flags':null,
-          n===0?'empty':null,
           n>1000000?'sample-limit':null
         ].filter(Boolean).join('+')+'; track='+id+'/'+t.handler+'; samples='+n+'; version='+rv+'; flags=0x'+rf.toString(16).padStart(6,'0')+'; trunBytes='+(r.e-r.s)+'; moof='+m.s+'; trun='+r.s+']');p=r.p+8;
+        if(n===0)check(p+((rf&1)?4:0)+((rf&4)?4:0)===r.e,'invalid empty sample run size');
         if(rf&1){offset=base+i(p);p+=4;}check(offset!==null,'run missing data offset');
         const first=rf&4?u(p):df;if(rf&4)p+=4;check(!(rf&4)||!(rf&0x400),'conflicting sample flags');
+        // Empty runs have no samples or timing entries and must not become chunks.
+        if(n===0){check(mdats.some(b=>offset>=b.p&&offset<=b.e),'empty run data outside media');continue;}
         const start=offset;
         for(let k=0;k<n;k++){
           const d=rf&0x100?u(p):dd;if(rf&0x100)p+=4;const size=rf&0x200?u(p):ds;if(rf&0x200)p+=4;const sf=rf&0x400?u(p):(k===0?first:df);if(rf&0x400)p+=4;const cts=rf&0x800?(rv?i(p):u(p)):0;if(rf&0x800)p+=4;
