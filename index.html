@@ -308,8 +308,8 @@
         <label>الصق قائمة البصائر (سطر لكل حلقة بصيغة: رقم_السورة|من_آية|إلى_آية|العنوان|البصيرة)</label>
         <textarea id="batchInput" placeholder="رقم السورة|من آية|إلى آية|العنوان|البصيرة"></textarea>
         <div class="row-2">
-          <button type="button" class="btn btn-gold" id="parseBatchBtn">⚡ حفظ القائمة في مهام اليوم</button>
-          <button type="button" class="btn btn-green" id="renderBatchAllBtn" style="font-size:12.5px; padding:10px;">🎬 توليد المحدد</button>
+          <button type="button" class="btn btn-gold" id="parseBatchBtn">⚡ إضافة الحلقات إلى مهام اليوم</button>
+          <button type="button" class="btn btn-green" id="renderBatchAllBtn" style="font-size:12.5px; padding:10px;">🎬 توليد المعتمدة المحددة</button>
         </div>
         <div class="row-2" style="margin:8px 0;">
           <button type="button" class="btn btn-outline" id="selectPendingBatchBtn">تحديد غير المنجزة</button>
@@ -431,7 +431,7 @@
         <label for="ai03Response">نتيجة الصياغة (JSON فقط كما في الطلب)</label>
         <textarea id="ai03Response" rows="4" placeholder="الصق نتيجة الصياغة هنا"></textarea>
         <button type="button" class="btn btn-outline" id="ai03Import">استقبال مسودة البصائر والتحقق من المستندات</button>
-        <button type="button" class="btn btn-outline" id="ai03SaveAndReview" style="display:none">حفظ الدفعة وتجهيز المراجعة الجماعية</button>
+        <button type="button" class="btn btn-outline" id="ai03SaveAndReview" style="display:none">إضافة الدفعة وتجهيز المراجعة الجماعية</button>
         <button type="button" class="btn btn-outline" id="ai03Review">عرض المستند وإعداد ونسخ طلب المراجعة الثانية</button>
         <pre id="ai03Evidence" style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit"></pre>
         <label for="ai03Verdict">نتيجة المراجعة الثانية (JSON من محادثة مستقلة)</label>
@@ -444,7 +444,7 @@
       <!-- AI-03-BATCH: optional group review; individual controls remain independent. -->
       <details id="ai03BatchPanel" style="margin:10px 0;padding:10px;border:1px solid var(--border);border-radius:12px">
         <summary style="cursor:pointer;color:var(--gold);font-weight:700">المراجعة والاعتماد الجماعي للبصائر</summary>
-        <p>جهّز مسودات 7 حلقات (حتى 10) بالطريقة الموجودة أعلاه، ثم احفظ قائمة المهام وحدد الحلقات المطلوبة. يجلب هذا المسار النص القرآني فقط، دون تحميل التلاوة أو تغيير الحلقة المفتوحة.</p>
+        <p>أضف الدفعات إلى المهام؛ تُحفظ الحلقات السابقة واعتماداتها. تراجع كل جلسة حتى 10 حلقات غير معتمدة من المحدد. يجلب هذا المسار النص القرآني فقط، دون تحميل التلاوة أو تغيير الحلقة المفتوحة.</p>
         <button type="button" class="btn btn-outline" id="ai03BatchPrepare">إعداد ونسخ طلب المراجعة للدفعة المحددة</button>
         <textarea id="ai03BatchPrompt" rows="5" readonly placeholder="طلب المراجعة الجماعي"></textarea>
         <button type="button" class="btn btn-outline" id="ai03BatchCopy">نسخ طلب المراجعة الجماعي</button>
@@ -1496,6 +1496,20 @@
         return item;
       });
     }
+    function appendBatchItems(incoming,previous){
+      const items=previous.slice(),byRange=new Map();
+      const rangeKey=item=>[Number(item.s),Number(item.a1),Number(item.a2)].join(':');
+      for(const item of items)byRange.set(rangeKey(item),item);
+      for(const item of incoming){
+        const key=rangeKey(item),prior=byRange.get(key);
+        if(prior){
+          if(batchRowKey(prior)!==batchRowKey(item))throw Error('النطاق '+key+' موجود بعنوان أو بصيرة مختلفة؛ لم تتغير قائمة المهام.');
+          continue;
+        }
+        const row=normalizeBatchRow(item);items.push(row);byRange.set(key,row);
+      }
+      return items;
+    }
     // Display only. Production still verifies the source and the exact fetched text.
     function approvedQueue(items){
       let approvals={},drafts={};
@@ -1535,8 +1549,8 @@
         div.append(check,info,open);queueContainer.appendChild(div);
       });
       batchSummary.textContent='الإجمالي: '+items.length+' | جاهزة: '+(counts.pending-waiting)+' | بانتظار الاعتماد: '+waiting+' | منجزة: '+counts.exported+' | فاشلة: '+counts.failed+' | متوقفة: '+counts.interrupted+(counts.running?' | جاري الإنتاج: '+counts.running:'')+' | محددة: '+items.filter(i=>i.selected&&i.state!=='exported').length;
-      renderBatchAllBtn.disabled=recitationOnly()||busy||!items.some(i=>i.selected&&i.state==='pending');
-      retryFailedBatchBtn.disabled=recitationOnly()||busy||!items.some(i=>i.selected&&['failed','interrupted'].includes(i.state));
+      renderBatchAllBtn.disabled=recitationOnly()||busy||!items.some(i=>i.selected&&i.state==='pending'&&approved(i));
+      retryFailedBatchBtn.disabled=recitationOnly()||busy||!items.some(i=>i.selected&&['failed','interrupted'].includes(i.state)&&approved(i));
       selectPendingBatchBtn.disabled=busy||!items.some(i=>i.state!=='exported');
     }
 
@@ -1566,19 +1580,18 @@
       for(let i=0;i<lines.length;i++){
         const parts=lines[i].split('|');
         const item={s:Number(parts[0]?.trim()),a1:Number(parts[1]?.trim()),a2:Number(parts[2]?.trim()),hook:parts[3]?.trim()||'',ins:parts.slice(4).join('|').trim()};
-        if(parts.length<5||!validBatchRow(item)){alert('السطر '+(i+1)+' غير صالح. لم تُستبدل القائمة السابقة.');return;}
+        if(parts.length<5||!validBatchRow(item)){alert('السطر '+(i+1)+' غير صالح. لم تتغير القائمة السابقة.');return;}
         const key=contentArchiveKey(item);
-        if(seen.has(key)){alert('السطر '+(i+1)+' مكرر داخل القائمة. لم تُستبدل القائمة السابقة.');return;}
+        if(seen.has(key)){alert('السطر '+(i+1)+' مكرر داخل القائمة. لم تتغير القائمة السابقة.');return;}
         seen.add(key);items.push(item);
       }
       if(!items.length){alert('أدخل قائمة البصائر أولاً.');return;}
-      if(ai03BatchStaged){
-        const keys=new Set(items.map(batchRowKey));
-        const unfinished=getBatchItems().filter(x=>x.state!=='exported'&&!keys.has(batchRowKey(x)));
-        if(unfinished.length&&!confirm('تنبيه: حفظ هذه الدفعة سيستبدل '+unfinished.length+' من المهام السابقة غير المنجزة. الأرشيف لا يتغير. هل تريد استبدال القائمة صراحة؟'))return;
-      }
-      try{migrateBatchArchive(readStoredBatch());}catch(e){showStatus(renderStatus,'⚠️ تعذر حفظ الأرشيف؛ لم تُستبدل القائمة.','err');return;}
-      const updated=reconcileBatchArchive(preserveBatchProgress(items,getBatchItems()));
+      let updated;
+      try{
+        updated=appendBatchItems(items,getBatchItems());
+        migrateBatchArchive(readStoredBatch());
+        updated=reconcileBatchArchive(updated);
+      }catch(e){showStatus(renderStatus,'⚠️ تعذر إضافة الدفعة: '+e.message,'err');return;}
       if(!saveBatchItems(updated))return;
       numberNextBatch(updated);
       renderArchive();
@@ -1607,9 +1620,9 @@
       if(batchBusy||exportBusy||xImageBusy||fetchBusy||isRecording||voiceBusy)return;
       if(recitationOnly()){showStatus(renderStatus,'⚠️ التوليد الجماعي الحالي للبصائر فقط. اختر تلاوة مع البصيرة أو استخدم التوليد الفردي للتلاوة.','err');return;}
       if(rawInsightBlob){showStatus(renderStatus,'⚠️ احذف تسجيل البصيرة الحالي قبل التوليد الجماعي؛ لن يستخدم التسجيل نفسه لحلقات مختلفة.','err');return;}
-      const items=getBatchItems();
-      const indices=items.map((item,i)=>({item,i})).filter(({item})=>item.selected&&(mode==='retry'?['failed','interrupted'].includes(item.state):item.state==='pending')).map(x=>x.i);
-      if(!indices.length){showStatus(renderStatus,'لا توجد حلقات محددة مؤهلة لهذا الإجراء.','');return;}
+      const items=getBatchItems(),{approved}=approvedQueue(items);
+      const indices=items.map((item,i)=>({item,i})).filter(({item})=>item.selected&&approved(item)&&(mode==='retry'?['failed','interrupted'].includes(item.state):item.state==='pending')).map(x=>x.i);
+      if(!indices.length){showStatus(renderStatus,'لا توجد حلقات معتمدة ومحددة مؤهلة لهذا الإجراء.','');return;}
       for(const idx of indices){const err=await ai03Ready(items[idx],false);if(err){showStatus(renderStatus,'⚠️ الحلقة '+(idx+1)+': '+err,'err');return;}}
       if(recitationOnly()||batchBusy||exportBusy||xImageBusy||fetchBusy||JSON.stringify(items)!==JSON.stringify(getBatchItems()))return;
       if(indices.some(i=>items[i].state==='interrupted')&&!confirm('قد يكون تنزيل حلقة متوقفة قد بدأ قبل إغلاق التطبيق. تحقق من ملفاتك أولاً. هل تريد إعادة المحاولة؟'))return;
@@ -4495,15 +4508,20 @@
         }
         if(input!==$('ai03Response').value||expected!==ai03Expected||JSON.stringify(expected)!==JSON.stringify(ai03Ranges().map(r=>r.key))||batchBusy||exportBusy||xImageBusy||fetchBusy)throw Error('تغيرت البيانات؛ أعد المحاولة.');
         if(drafts.length===1&&selectedReference()?.key!==expected[0])throw Error('افتح نطاق الحلقة المطلوب أولًا.');
-        if(!confirm(drafts.length===1?'هل تريد استبدال عنوان وبصيرة الحلقة الحالية بمسودة غير معتمدة؟':'هل تريد تجهيز مسودات الدفعة؟ القائمة المحفوظة لن تتغير حتى تضغط حفظ القائمة.'))return;
+        if(drafts.length>1)appendBatchItems(drafts,getBatchItems());
+        if(!confirm(drafts.length===1?'هل تريد استبدال عنوان وبصيرة الحلقة الحالية بمسودة غير معتمدة؟':'هل تريد تجهيز مسودات الدفعة؟ ستُضاف إلى المهام عند الضغط على إضافة الدفعة.'))return;
         const saved=ai03Read('drafts'),approved=ai03Read('approved');
         if(drafts.length===1){const previous=ai03Current();if(previous)delete approved[ai03Key(previous)];}
-        for(const d of drafts){const k=ai03Key(d);saved[k]=d;delete approved[k];}
+        for(const d of drafts){
+          const k=ai03Key(d);
+          if(drafts.length>1&&JSON.stringify(saved[k])===JSON.stringify(d))continue;
+          saved[k]=d;delete approved[k];
+        }
         ai03Write('approved',approved);ai03Write('drafts',saved);
         ai03ResetReview();ai03BatchReset();
         if(drafts.length===1){currentTitleHook=drafts[0].hook;insightText.value=drafts[0].ins;insightText.dispatchEvent(new Event('input'));drawFrame(0,.25,'both',1,1);updateSEO();}
         else{ai03BatchStaged=true;batchInput.value=drafts.map(d=>[d.s,d.a1,d.a2,d.hook,d.ins].join('|')).join('\n');batchImportBox.style.display='block';backupBox.style.display='none';$('ai03SaveAndReview').style.display='block';}
-        ai03Status('المستندات مطابقة نصيًا. المسودات غير معتمدة. '+(drafts.length>1?'اضغط حفظ الدفعة وتجهيز المراجعة الجماعية، أو احفظ القائمة وافتح كل حلقة للمراجعة الفردية.':'ابدأ المراجعة الثانية.'),'ok');
+        ai03Status(drafts.length>1?'المستندات مطابقة نصيًا. المسودات الجديدة تحتاج المراجعة والاعتماد، والمعتمدة المطابقة محفوظة. اضغط إضافة الدفعة وتجهيز المراجعة الجماعية.':'المستندات مطابقة نصيًا. المسودة غير معتمدة؛ ابدأ المراجعة الثانية.','ok');
       }catch(e){ai03Status('رُفضت المسودة: '+e.message,'err');}
       finally{ai03Busy=false;}
     }
@@ -4623,7 +4641,8 @@
     function ai03BatchSummary(){
       const es=ai03BatchSession?.entries||[];
       const count=state=>es.filter(e=>e.state===state).length;
-      return 'الحلقات: '+es.length+' | معتمدة: '+(count('approved')+count('already'))+' | تنتظر اعتمادك: '+count('pass')+' | مرفوضة/متعذرة: '+(count('fail')+count('blocked'))+' | تنتظر المراجعة: '+count('awaiting');
+      const remaining=ai03BatchSession?.remaining||0;
+      return 'الحلقات: '+es.length+' | معتمدة: '+(count('approved')+count('already'))+' | تنتظر اعتمادك: '+count('pass')+' | مرفوضة/متعذرة: '+(count('fail')+count('blocked'))+' | تنتظر المراجعة: '+count('awaiting')+(remaining?' | متبقية لجلسة لاحقة: '+remaining:'');
     }
     // Keep only review metadata. Rebuild the verified text and prompt on return.
     function ai03Progress(){
@@ -4676,7 +4695,9 @@
       if(ai03Busy||ai03BatchUnavailable())return;
       ai03Busy=true;ai03BatchReset();
       try{
-        const items=ai03BatchItems(),signature=ai03BatchSignature();
+        const selected=ai03BatchItems(),signature=ai03BatchSignature(),{approved}=approvedQueue(selected);
+        const unapproved=selected.filter(item=>!approved(item));
+        const items=(unapproved.length?unapproved:selected).slice(0,10),remaining=Math.max(0,unapproved.length-items.length);
         if(!items.length||items.length>10)throw Error('حدد من حلقة واحدة إلى 10 حلقات من قائمة المهام المحفوظة.');
         if(new Set(items.map(ai03Key)).size!==items.length)throw Error('تكرار في المهام المحددة.');
         const refs=items.map(i=>ai03Ref(i.s,i.a1,i.a2));
@@ -4705,7 +4726,7 @@
         }
         if(ai03BatchUnavailable()||signature!==ai03BatchSignature())throw Error('تغيرت المهام أثناء التجهيز؛ أعد المحاولة.');
         const pending=entries.filter(e=>e.state==='awaiting');
-        ai03BatchSession={signature,entries,accepted:false};
+        ai03BatchSession={signature,entries,accepted:false,remaining};
         if(pending.length){
           $('ai03BatchPrompt').value='راجع هذه المسودات في محادثة مستقلة. '+ai03Policy()+'\nعامل كل حلقة على حدة؛ قارن كل دعوى والعنوان بالتفسير الكامل، واحفظ السياق والقيود. '+ai03ReviewCriteria()+' لا تسمح لنجاح حلقة بالتأثير في الأخرى. PASS ليس ضمانًا ولا اعتمادًا. أعد مصفوفة JSON داخل كتلة كود JSON واحدة قابلة للنسخ؛ عنصر واحد لكل id دون تغيير المعرف أو تكراره أو إسقاط أي حلقة. لكل عنصر الحقول الثلاثة فقط: {"id":"المعرف المنسوخ حرفيًا","verdict":"PASS أو FAIL","reason":"سبب الحكم"}. لا تكتب الآيات أو البصائر أو التفسير في النتيجة ولا تعدلها.\n'+JSON.stringify(pending.map(e=>({id:e.id,...e.payload})),null,2);
         }
