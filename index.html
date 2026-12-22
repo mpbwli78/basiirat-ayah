@@ -3626,6 +3626,19 @@
       if(comment)comment.start(at+voice.duration+gap);
       return at;
     }
+    function startRecordingSilence(ctx,destination){
+      const source=ctx.createBufferSource();
+      source.buffer=ctx.createBuffer(1,128,ctx.sampleRate);
+      source.loop=true;
+      source.connect(destination);
+      try{source.start();}catch(e){try{source.disconnect();}catch{}throw e;}
+      let stopped=false;
+      return ()=>{
+        if(stopped)return;stopped=true;
+        try{source.stop();}catch{}
+        try{source.disconnect();}catch{}
+      };
+    }
     function episodeCoverSpec(){
       const item=ai03Current(),ref=selectedReference();
       if(recitationOnly()||!item||!ref||!item.hook)return null;
@@ -3724,7 +3737,7 @@
       progressFill.style.width = '4%';
       showStatus(renderStatus, '⏳ جاري تجهيز الصوت والصورة... (لا تغلق الصفحة أثناء التسجيل)', '');
 
-      let audioCtx,ayahAudio,insightAudio,combinedStream,recorder,animId,playbackError=null;
+      let audioCtx,ayahAudio,insightAudio,combinedStream,recorder,animId,playbackError=null,stopRecordingSilence=null;
       let recordingStarted=null,recordingStopped=null,stopWakeLock=null;
       function stopRecording(){
         if(recorder&&recorder.state!=='inactive'){
@@ -3832,6 +3845,9 @@
 
         analyser.connect(dest);
         analyser.connect(audioCtx.destination);
+
+        // Keep zero-valued audio samples flowing during silent insight reading and the tail.
+        if(!recOnly)stopRecordingSilence=startRecordingSilence(audioCtx,dest);
 
         if (customBgVideo) {
           customBgVideo.currentTime = 0;
@@ -3974,6 +3990,7 @@
         if(recordingStarted===null||recordingStopped===null||recordingStopped<=recordingStarted)throw Error('توقّف المسجل دون قياس صالح لمدة التسجيل؛ لم يُحفظ الفيديو.');
         const recordedSeconds=(recordingStopped-recordingStarted)/1000;
         if(!ayahAudio.ended||(insightAudio&&!insightAudio.ended))throw Error('لم يكتمل تشغيل الصوت؛ لم يحفظ الفيديو.');
+        stopRecordingSilence?.();stopRecordingSilence=null;
         await audioCtx.close();
 
         const isMp4 = (recorder.mimeType || '').includes('mp4');
@@ -4010,6 +4027,7 @@
         detachRecordingGuards();
         if(animId)cancelAnimationFrame(animId);
         if(recorder&&recorder.state!=='inactive')try{stopRecording();}catch(e){}
+        stopRecordingSilence?.();stopRecordingSilence=null;
         ayahAudio?.pause();insightAudio?.pause();combinedStream?.getTracks().forEach(track=>track.stop());
         if(audioCtx&&audioCtx.state!=='closed')await audioCtx.close().catch(()=>{});
         stopWakeLock?.();
