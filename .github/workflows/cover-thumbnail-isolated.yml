@@ -1,0 +1,53 @@
+name: COVER-03-21 isolated browser verification
+on:
+  push:
+    branches: [preview/cover-thumbnail-20261227]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            strict: '0'
+          - os: macos-15
+            strict: '1'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      STRICT_MP4: ${{ matrix.strict }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: New cover and existing approval regressions
+        run: |
+          node tests/cover-thumbnail/regression.cjs
+          node tests/ready-backlog/regression.cjs
+          node --check sw.js
+          node --check tests/cover-thumbnail/browser.cjs
+      - name: Prepare Chrome and technical audio fixture
+        run: |
+          npm install --prefix /tmp/cover-node --no-audit --no-fund playwright@1.51.1
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            if [ "$RUNNER_OS" = "macOS" ]; then
+              brew install ffmpeg
+            else
+              sudo apt-get update -qq
+              sudo apt-get install -y ffmpeg
+            fi
+          fi
+          if [ "$RUNNER_OS" = "Linux" ] && ! command -v google-chrome >/dev/null && ! command -v google-chrome-stable >/dev/null; then
+            /tmp/cover-node/node_modules/.bin/playwright install --with-deps chrome
+          fi
+          if [ "$RUNNER_OS" = "macOS" ] && [ ! -d "/Applications/Google Chrome.app" ]; then
+            /tmp/cover-node/node_modules/.bin/playwright install chrome
+          fi
+          ffmpeg -hide_banner -loglevel error -f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=2' -y /tmp/cover-fixture.mp3
+      - name: Verify real PNG, video export and cover persistence
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/cover-http.log 2>&1 &
+          NODE_PATH=/tmp/cover-node/node_modules node tests/cover-thumbnail/browser.cjs
+          python3 tests/cover-thumbnail/inspect.py
