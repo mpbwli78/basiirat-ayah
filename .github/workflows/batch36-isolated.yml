@@ -19,6 +19,13 @@ jobs:
       - name: Prepare Chrome and local technical test audio
         run: |
           npm install --prefix /tmp/batch36-node --no-audit --no-fund playwright@1.51.1
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg
+          fi
+          if ! command -v google-chrome >/dev/null && ! command -v google-chrome-stable >/dev/null; then
+            /tmp/batch36-node/node_modules/.bin/playwright install --with-deps chrome
+          fi
           ffmpeg -hide_banner -loglevel error -f lavfi -i 'anullsrc=r=48000:cl=mono' -t 2 -y /tmp/batch36-fixture.mp3
       - name: Verify actual approval and video export
         run: |
