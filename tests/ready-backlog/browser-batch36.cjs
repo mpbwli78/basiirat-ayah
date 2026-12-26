@@ -1,0 +1,72 @@
+'use strict';
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+(async()=>{
+const browser=await chromium.launch({channel:'chrome',headless:true,args:['--autoplay-policy=no-user-gesture-required','--disable-dev-shm-usage']});
+try{
+ const context=await browser.newContext({acceptDownloads:true,serviceWorkers:'block'});
+ const page=await context.newPage();
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ const audio=fs.readFileSync('/tmp/batch36-fixture.mp3');
+ // Test-only intercepted provider fixtures; never publish or contact social networks.
+ await page.route('https://api.alquran.cloud/**',route=>route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({data:{surah:{number:94},numberInSurah:6,text:'إِنَّ مَعَ الْعُسْرِ يُسْرًا'}})}));
+ await page.route('https://everyayah.com/**',route=>route.fulfill({status:200,contentType:'audio/mpeg',headers:{'access-control-allow-origin':'*'},body:audio}));
+ await page.goto('http://127.0.0.1:8765/index.html');
+ await page.waitForFunction(()=>typeof ai03CommitReplacement==='function');
+ const init=()=>page.evaluate(()=>{
+   const source=ref=>({revision:'79cb1cf',rows:[{a:ref.a1,translation:'fixture source only'}]});
+   tafsirReferencePanel={...tafsirReferencePanel,verified:async ref=>source(ref),peekVerified:ref=>source(ref),sync:()=>{}};
+ });
+ await init();
+ const old={s:94,a1:6,a2:6,hook:'Fixture old title',ins:'Fixture old insight'};
+ const next={...old,hook:'Fixture new title',ins:'Fixture new insight'};
+ const neighbor={s:94,a1:7,a2:7,hook:'Fixture other title',ins:'Fixture other insight'};
+ assert(await page.evaluate(old=>applyBatchItem(old),old));
+ const seeded=await page.evaluate(({old,next,neighbor})=>{
+   const d=i=>({...i,revision:'79cb1cf',evidence:[{verse:i.a1,quote:'fixture source only'}]});
+   const a=i=>({key:ai03Key(i),revision:'79cb1cf',review:'PASS',human:true,evidence:JSON.stringify(d(i).evidence),ayah:i.a1===6?ayahText.value.trim():'fixture-other',reason:'fixture only',at:'2026-12-21T00:00:00Z'});
+   saveBatchItems([old,neighbor].map(i=>({...i,state:'pending',selected:true,detail:'',exportedAt:null})));
+   localStorage.setItem(seriesStorage,JSON.stringify({'94:6:6':36,'94:7:7':37}));
+   ai03Write('drafts',{[ai03Key(old)]:d(old),[ai03Key(neighbor)]:d(neighbor)});
+   ai03Write('approved',{[ai03Key(old)]:a(old),[ai03Key(neighbor)]:a(neighbor)});
+   ai03Expected=['94:6:6'];$('ai03Ranges').value='';$('ai03Response').value=JSON.stringify([d(next)]);
+   return {series:localStorage.getItem(seriesStorage),archive:localStorage.getItem(ARCHIVE_STORAGE),neighbor:a(neighbor)};
+ },{old,next,neighbor});
+ await page.evaluate(()=>ai03Import());
+ assert.equal(await page.evaluate(old=>!!ai03Read('approved')[ai03Key(old)],old),false);
+ assert.equal(await page.evaluate(()=>renderAndDownload()),false);
+ console.log('PASS individual import revokes old approval; export blocked');
+ await page.evaluate(()=>ai03Review());
+ assert(await page.evaluate(()=>!!ai03ReviewSnapshot));
+ await page.evaluate(()=>{$('ai03Verdict').value=JSON.stringify({verdict:'PASS',review:ai03ReviewSnapshot.review,reason:'fixture only'});$('ai03Human').checked=false;ai03Approve();});
+ assert.equal(await page.evaluate(next=>!!ai03Read('approved')[ai03Key(next)],next),false);
+ await page.evaluate(()=>{$('ai03Human').checked=true;ai03Approve();});
+ const result=await page.evaluate(({old,next,neighbor})=>({queue:getBatchItems(),ready:approvedQueue(getBatchItems()).ready.map(ai03Key),old:!!ai03Read('approved')[ai03Key(old)],fresh:!!ai03Read('approved')[ai03Key(next)],neighbor:ai03Read('approved')[ai03Key(neighbor)],series:localStorage.getItem(seriesStorage),archive:localStorage.getItem(ARCHIVE_STORAGE),stale:ai03CachedVideoAllowed({filename:'basiirat-ayah-94-6.mp4',at:Date.now()+1000,approvalKey:ai03Key(old)})}),{old,next,neighbor});
+ assert.equal(result.queue.length,2);assert.equal(result.queue[0].hook,next.hook);assert.equal(result.queue[1].hook,neighbor.hook);assert.equal(result.ready.length,2);assert.equal(result.old,false);assert.equal(result.fresh,true);assert.deepEqual(result.neighbor,seeded.neighbor);assert.equal(result.series,seeded.series);assert.equal(result.archive,seeded.archive);assert.equal(result.stale,false);
+ console.log('PASS human approval replaces exact queue row; number, neighbor and archive preserved; stale cache rejected');
+ await page.reload();await init();
+ assert.equal(await page.evaluate(()=>getBatchItems()[0].hook),next.hook);
+ assert.equal(await page.evaluate(()=>approvedQueue(getBatchItems()).ready.length),2);
+ assert(await page.evaluate(next=>applyBatchItem(next),next));
+ assert.equal(await page.evaluate(()=>ai03ApprovalError()),'');
+ await page.selectOption('#bgMotionSelect','nature-sea');
+ const downloadPromise=page.waitForEvent('download',{timeout:90000});
+ await page.locator('#renderBtn').click();
+ const download=await downloadPromise;
+ assert(download.suggestedFilename().endsWith('.mp4'));await download.saveAs('/tmp/batch36-output.mp4');
+ assert(fs.statSync('/tmp/batch36-output.mp4').size>10000);
+ await page.waitForFunction(()=>!exportBusy);
+ assert(await page.evaluate(()=>findArchive(currentArchiveItem(),'video').exact.outputs.video.status==='requested'));
+ assert.deepEqual(errors,[]);
+ console.log('PASS actual browser exports newly approved replacement MP4 and records output');
+ await context.close();
+ const swContext=await browser.newContext();
+ const swPage=await swContext.newPage();await swPage.goto('http://127.0.0.1:8765/index.html');
+ await swPage.evaluate(()=>navigator.serviceWorker.ready);
+ await swPage.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:20000});
+ assert(await swPage.evaluate(async()=>await caches.has('basiirat-ayah-v4.0-batch36-release1')));
+ await swContext.setOffline(true);await swPage.reload();assert(await swPage.locator('text=v4.0 · AI-03-BATCH').count());
+ console.log('PASS updated service worker offline reload');
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exit(1)});

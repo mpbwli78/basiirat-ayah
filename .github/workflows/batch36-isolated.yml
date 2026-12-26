@@ -1,0 +1,28 @@
+name: BATCH-36 isolated browser verification
+on:
+  push:
+    branches: [preview/batch36-browser-20261227]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Regression tests
+        run: |
+          node tests/ready-backlog/regression.cjs
+          node --check sw.js
+      - name: Prepare Chrome and local technical test audio
+        run: |
+          npm install --prefix /tmp/batch36-node --no-audit --no-fund playwright@1.51.1
+          ffmpeg -hide_banner -loglevel error -f lavfi -i 'anullsrc=r=48000:cl=mono' -t 2 -y /tmp/batch36-fixture.mp3
+      - name: Verify actual approval and video export
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/batch36-http.log 2>&1 &
+          NODE_PATH=/tmp/batch36-node/node_modules node tests/ready-backlog/browser-batch36.cjs
+          ffprobe -v error -show_entries stream=codec_type,codec_name,width,height:format=format_name -of json /tmp/batch36-output.mp4 | tee /tmp/batch36-streams.json
+          python3 -c "import json; d=json.load(open('/tmp/batch36-streams.json')); assert 'mp4' in d['format']['format_name'].split(','); assert any(s['codec_type']=='video' and s.get('width')==1080 and s.get('height')==1920 for s in d['streams']); assert any(s['codec_type']=='audio' for s in d['streams'])"
