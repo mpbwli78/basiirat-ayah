@@ -2579,11 +2579,24 @@
       return count ? Math.max(3, count / 2.5) : 0;
     }
 
-    function recordingTimes(only,ayahDur,insightDur,reveal){
-      const lead=only?0:0.12,tailSeconds=only?0.5:2.5;
+    // COVER-03/21: hold the same selectable cover before audio starts, without crossing
+    // the existing duration-warning/limit boundaries solely because of the cover.
+    function coverOpeningLead(only,withCover,bodySeconds){
+      if(only)return 0;
+      const minimum=0.12,target=1.2;
+      if(!withCover||!Number.isFinite(bodySeconds)||bodySeconds<0)return minimum;
+      const original=bodySeconds+minimum;
+      const ceiling=[58,59,60,180].find(limit=>original<=limit);
+      if(ceiling===undefined)return minimum;
+      return Math.max(minimum,Math.min(target,ceiling-0.1-bodySeconds));
+    }
+    function recordingTimes(only,ayahDur,insightDur,reveal,withCover=false){
+      const tailSeconds=only?0.5:2.5;
       const pauseBetween=insightDur?(Number(pauseGapSlider.value)||0.6):0;
       const silentDur=!only&&reveal&&!insightDur?silentReadingDuration(insightText.value):0;
-      const totalDuration=lead+ayahDur+pauseBetween+insightDur+silentDur+tailSeconds;
+      const bodySeconds=ayahDur+pauseBetween+insightDur+silentDur+tailSeconds;
+      const lead=coverOpeningLead(only,withCover,bodySeconds);
+      const totalDuration=lead+bodySeconds;
       return {lead,tailSeconds,pauseBetween,silentDur,totalDuration};
     }
     function durationLabel(seconds){
@@ -2610,7 +2623,8 @@
         voice=insightPlayer.duration;
         if(insightPlayer.readyState<1||!Number.isFinite(voice)||voice<=0)return note('جارٍ حساب مدة التعليق…');
       }
-      const t=recordingTimes(only,a,voice,textAnimSelect.value==='reveal');
+      const withCover=!only&&$('includeCover').checked&&!!episodeCoverSpec();
+      const t=recordingTimes(only,a,voice,textAnimSelect.value==='reveal',withCover);
       const direct=only&&navigator.locks&&window.indexedDB&&window.VideoEncoder&&window.AudioEncoder&&
         typeof DirectCodec!=='undefined'&&typeof directMovie!=='undefined';
       const seconds=direct?Math.ceil(a*30)/30:t.totalDuration;
@@ -2626,8 +2640,12 @@
       const parts=['التلاوة '+sec(a)];
       if(voice)parts.push('التعليق '+sec(voice),'الفاصل '+sec(t.pauseBetween));
       if(t.silentDur)parts.push('قراءة البصيرة '+sec(t.silentDur));
-      if(!direct)parts.push((only?'النهاية ':'التهيئة والنهاية ')+sec(t.lead+t.tailSeconds));
+      if(!direct){
+        if(withCover)parts.push('الغلاف '+sec(t.lead),'النهاية '+sec(t.tailSeconds));
+        else parts.push((only?'النهاية ':'التهيئة والنهاية ')+sec(t.lead+t.tailSeconds));
+      }
       row(parts.join(' · '));
+      if(withCover&&t.lead<1.2-1e-6)row('قُصّرت مقدمة الغلاف للحفاظ على حد المدة الحالي؛ اختر أول إطار عند الرفع.');
       if(direct)row('التسجيل العادي مع النهاية ≈ ‎'+durationLabel(t.totalDuration)+'‎');
       if(direct&&!wideRecitation()&&seconds<=60&&t.totalDuration>60)row('التسجيل العادي يتجاوز الدقيقة وقد يُحظر على Shorts مع مطالبة Content ID نشطة.');
       if(!wideRecitation()&&band===2)row('يتجاوز دقيقة. قد يُحظر على YouTube Shorts عند وجود مطالبة Content ID نشطة.');
@@ -3679,18 +3697,19 @@
       let lines,size;
       for(size=106;size>=36;size-=2){
         c.font='700 '+size+'px "Cairo", sans-serif';
-        lines=buildWrappedLines(c,spec.title,860).lines.map(l=>l.words.join(' '));
-        if(lines.length*size*1.55<=580&&lines.every(l=>c.measureText(l).width<=860))break;
+        lines=buildWrappedLines(c,spec.title,820).lines.map(l=>l.words.join(' '));
+        if(lines.length*size*1.55<=520&&lines.every(l=>c.measureText(l).width<=820))break;
       }
       size=Math.max(size,36);
-      c.save();c.translate(540,355);c.strokeStyle=gold;c.lineWidth=4;
+      // Keep the brand, title, reference and episode number inside a centered square crop.
+      c.save();c.translate(540,465);c.strokeStyle=gold;c.lineWidth=4;
       for(let n=0;n<2;n++){c.rotate(Math.PI/4);c.strokeRect(-28,-28,56,56);}
       c.restore();
-      line('بصيرة آية',485,62,gold);
+      line('بصيرة آية',555,62,gold);
       c.fillStyle=gold;
-      for(const x of [270,685])c.fillRect(x,484,125,3);
-      const step=Math.min(size*1.55,580/lines.length);
-      lines.forEach((l,i)=>line(l,905+(i-(lines.length-1)/2)*step,size,'#ffffff'));
+      for(const x of [270,685])c.fillRect(x,554,125,3);
+      const step=Math.min(size*1.55,520/lines.length);
+      lines.forEach((l,i)=>line(l,905+(i-(lines.length-1)/2)*step,size,'#ffffff',820));
       line(spec.reference,1270,53,gold);
       if(spec.number){
         c.beginPath();c.roundRect(343,1350,394,104,52);c.fillStyle=gold;c.fill();
@@ -3715,7 +3734,8 @@
         card.style.cssText='display:block;width:100%;max-width:230px;margin:10px auto;border-radius:14px';
         card.setAttribute('aria-label',spec.title+' — '+spec.reference);
         target.replaceChildren(card);
-        note.textContent=spec.number?'':'أدخل رقم الحلقة أعلاه لإظهاره على الغلاف.';
+        note.textContent=(spec.number?'':'أدخل رقم الحلقة أعلاه لإظهاره على الغلاف. ')+
+          ($('includeCover').checked?'عند الرفع اختر أول إطار (0 ثانية) للمصغرة حيث تدعم المنصة ذلك.':'الغلاف غير مضمّن في الفيديو؛ يمكنك تنزيل PNG منفصلًا.');
         if(download){
           const blob=await new Promise(resolve=>card.toBlob(resolve,'image/png'));
           if(!blob||!current()||ai03ApprovalError())throw Error('أعد فتح الغلاف بعد التحقق من الحلقة.');
@@ -3724,6 +3744,7 @@
       }catch(e){note.textContent=e.message;}
     }
     $('coverPanel').addEventListener('toggle',()=>refreshEpisodeCover());
+    $('includeCover').addEventListener('change',()=>{refreshEstimate();if($('coverPanel').open)refreshEpisodeCover();});
     $('saveCover').addEventListener('click',()=>refreshEpisodeCover(true));
     function exportElapsed(start){
       return ((performance.now()-start)/1000).toFixed(1)+' ثانية';
@@ -3811,7 +3832,9 @@
         const revealMode = textAnimSelect.value === 'reveal';
         const [aClock, iClock] = recOnly?[null,null]:await Promise.all([buildRevealClock(audioCtx, ayahAudio.src,ayahAudio.buffer), buildRevealClock(audioCtx, insightAudio?.src,insightAudio?.buffer)]);
         let ayahEndedAt = null;
-        const {lead,silentDur,pauseBetween,tailSeconds,totalDuration}=recordingTimes(recOnly,ayahDur,insightDur,revealMode);
+        const coverSpec=!recOnly&&$('includeCover').checked?episodeCoverSpec():null;
+        if(coverSpec)await document.fonts.ready;
+        const {lead,silentDur,pauseBetween,tailSeconds,totalDuration}=recordingTimes(recOnly,ayahDur,insightDur,revealMode,!!coverSpec);
         const durationError=platformDurationError(profile,totalDuration);
         if(durationError)throw Error(durationError);
         if(!recOnly && totalDuration>=59){
@@ -3868,7 +3891,6 @@
           customBgVideo.play();
         }
 
-        const coverSpec=!recOnly&&$('includeCover').checked?episodeCoverSpec():null;
         const openingCover=coverSpec?paintEpisodeCover(coverSpec):null;
         if(openingCover)ctx.drawImage(openingCover,0,0);
         const canvasStream = canvas.captureStream(30);
