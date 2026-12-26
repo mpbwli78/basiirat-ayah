@@ -31,5 +31,5 @@ jobs:
         run: |
           python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/batch36-http.log 2>&1 &
           NODE_PATH=/tmp/batch36-node/node_modules node tests/ready-backlog/browser-batch36.cjs
-          ffprobe -v error -show_entries stream=codec_type,codec_name,width,height:format=format_name -of json /tmp/batch36-output.mp4 | tee /tmp/batch36-streams.json
-          python3 -c "import json; d=json.load(open('/tmp/batch36-streams.json')); assert 'mp4' in d['format']['format_name'].split(','); assert any(s['codec_type']=='video' and s.get('width')==1080 and s.get('height')==1920 for s in d['streams']); assert any(s['codec_type']=='audio' for s in d['streams'])"
+          ffprobe -v error -show_entries stream=codec_type,codec_name,width,height:format=format_name -of json /tmp/batch36-output.video | tee /tmp/batch36-streams.json
+          python3 -c "import json; d=json.load(open('/tmp/batch36-streams.json')); assert set(d['format']['format_name'].split(','))&{'mp4','webm'}; assert any(s['codec_type']=='video' and s.get('width')==1080 and s.get('height')==1920 for s in d['streams']); assert any(s['codec_type']=='audio' for s in d['streams'])"

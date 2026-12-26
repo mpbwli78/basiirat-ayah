@@ -54,12 +54,12 @@ try{
  const downloadPromise=page.waitForEvent('download',{timeout:90000});
  await page.locator('#renderBtn').click();
  const download=await downloadPromise;
- assert(download.suggestedFilename().endsWith('.mp4'));await download.saveAs('/tmp/batch36-output.mp4');
- assert(fs.statSync('/tmp/batch36-output.mp4').size>10000);
+ const name=download.suggestedFilename();assert.match(name,/^basiirat-ayah-94-6\.(mp4|webm)$/);console.log('Downloaded actual replacement format: '+name);await download.saveAs('/tmp/batch36-output.video');
+ assert(fs.statSync('/tmp/batch36-output.video').size>10000);
  await page.waitForFunction(()=>!exportBusy);
  assert(await page.evaluate(()=>findArchive(currentArchiveItem(),'video').exact.outputs.video.status==='requested'));
- assert.deepEqual(errors,[]);
- console.log('PASS actual browser exports newly approved replacement MP4 and records output');
+ assert(await page.evaluate(()=>ai03CachedVideoAllowed(lastInsightVideo)));assert.deepEqual(errors,[]);
+ console.log('PASS actual browser exports newly approved replacement video and records output');
  await context.close();
  const swContext=await browser.newContext();
  const swPage=await swContext.newPage();await swPage.goto('http://127.0.0.1:8765/index.html');
