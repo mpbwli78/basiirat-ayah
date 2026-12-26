@@ -15,7 +15,7 @@ function extract(name){
   assert.ok(end>match.index,'missing function end '+name);
   return html.slice(match.index,end+'\n    }'.length);
 }
-const names=['normalizeArchiveInsight','contentArchiveKey','batchRowKey','validBatchRow','normalizeBatchRow','readStoredBatch','reconcileBatchArchive','getBatchItems','saveBatchItems','preserveBatchProgress','appendBatchItems','seriesNumbers','saveSeriesNumber','numberNextBatch','ai03Storage','ai03Read','ai03Write','ai03Ref','ai03Key','ai03String','ai03CheckDraft','ai03ApprovalError','ai03Ready','approvedQueue','runBatch','ai03Import','ai03BatchReset','ai03BatchItems','ai03BatchSignature','ai03BatchUnavailable','ai03BatchAssertFresh','ai03BatchToken','ai03Progress','ai03SaveProgress','ai03RestoreEntry','ai03BatchValidateResults','ai03BatchSummary','ai03BatchPrepare','ai03BatchAccept','ai03BatchApprove','restoreReview'];
+const names=['normalizeArchiveInsight','contentArchiveKey','batchRowKey','validBatchRow','normalizeBatchRow','readStoredBatch','reconcileBatchArchive','getBatchItems','saveBatchItems','preserveBatchProgress','appendBatchItems','seriesNumbers','saveSeriesNumber','numberNextBatch','ai03Storage','ai03Read','ai03Write','ai03Ref','ai03Key','ai03SameRange','ai03OtherApproval','ai03CommitReplacement','ai03CachedVideoAllowed','ai03BackupMap','ai03BackupPlan','ai03BackupAssertUnchanged','ai03BackupApply','ai03Approve','ai03String','ai03CheckDraft','ai03ApprovalError','ai03Ready','approvedQueue','runBatch','ai03Import','ai03BatchReset','ai03BatchItems','ai03BatchSignature','ai03BatchUnavailable','ai03BatchAssertFresh','ai03BatchToken','ai03Progress','ai03SaveProgress','ai03RestoreEntry','ai03BatchValidateResults','ai03BatchSummary','ai03BatchPrepare','ai03BatchAccept','ai03BatchApprove','restoreReview'];
 const start=html.indexOf("    parseBatchBtn.addEventListener('click',async()=>{");
 const end=html.indexOf('\n    });',start)+'\n    });'.length;
 assert.ok(start>=0&&end>start,'missing add handler');
@@ -29,12 +29,12 @@ const queueKey='basiirat_batch_v4',seriesKey='basiirat_publication_numbers_v1';
 const storageKey=kind=>'basiirat_ai03_'+kind+'_v1';
 function fixture(initial=[],approved=[],snapshot){
   const store=new Map(snapshot||[]),elements=new Map(),messages=[],calls={sources:[],renders:[],applied:[],produced:[],migration:0};
-  const element=id=>{if(!elements.has(id))elements.set(id,{value:'',open:false,style:{},children:[],replaceChildren(){this.children=[];},scrollIntoView(){}});return elements.get(id);};
-  const c={crypto:webcrypto,TextEncoder,console,JSON,Map,Set,Date,Number,String,Array,Object,Math,Promise,
+  const element=id=>{if(!elements.has(id))elements.set(id,{value:'',open:false,style:{},children:[],replaceChildren(){this.children=[];},scrollIntoView(){},dispatchEvent(){}});return elements.get(id);};
+  const c={crypto:webcrypto,TextEncoder,console,JSON,Map,Set,Date,Number,String,Array,Object,Math,Promise,Event,
     SURAHS:[['fixture-1',7],['fixture-2',286]],seriesStorage:seriesKey,seriesSeed:{'2:37:39':21},
     BATCH_STORAGE:queueKey,BATCH_LABELS:{pending:'ready',running:'running',exported:'exported',failed:'failed',interrupted:'interrupted'},
     batchBusy:false,exportBusy:false,fetchBusy:false,ai03Busy:false,xImageBusy:false,isRecording:false,voiceBusy:false,
-    ai03BatchSession:null,ai03BatchStaged:false,ai03Expected:null,currentTitleHook:'',rawInsightBlob:null,
+    ai03BatchSession:null,ai03BatchStaged:false,ai03Expected:null,ai03ReviewSnapshot:null,currentTitleHook:'',rawInsightBlob:null,
     renderStatus:{},fetchStatus:{textContent:''},batchInput:element('batchInput'),batchImportBox:element('batchImportBox'),backupBox:element('backupBox'),
     insightText:element('insightText'),ayahText:element('ayahText'),
     parseBatchBtn:{addEventListener(type,callback){assert.equal(type,'click');c.add=callback;}},
@@ -49,7 +49,7 @@ function fixture(initial=[],approved=[],snapshot){
     applyBatchItem:async item=>{calls.applied.push(plain(item));return true;},
     renderAndDownload:async()=>{calls.produced.push(calls.applied.at(-1).a1);return c.renderResult!==false;},
     lockContentControls:()=>()=>{},startProductionWakeLock:()=>()=>{},setTimeout:callback=>{callback();return 0;},
-    ai03ResetReview(){},drawFrame(){},ai03TryCopy:async()=>{},ai03Policy:()=>'',ai03ReviewCriteria:()=>'',
+    ai03ResetReview(){},validText:()=>true,drawFrame(){},ai03TryCopy:async()=>{},ai03Policy:()=>'',ai03ReviewCriteria:()=>'',
     ai03Ranges:()=>c.refs,selectedReference:()=>c.refs?.[0]||null,
     ai03Current:()=>({...c.getBatchItems()[0],ayah:'fixture-ayah-'+c.getBatchItems()[0]?.a1}),
     ai03BatchText:async ref=>'fixture-ayah-'+ref.a1,
@@ -180,5 +180,91 @@ async function test(name,fn){await fn();passed++;console.log('PASS '+name);}
   await test('recording failure still stops the batch on the first failed episode',async()=>{
     const f=fixture(initial,initial);f.c.renderResult=false;await f.c.runBatch('pending');assert.equal(f.calls.produced.length,1);assert.equal(f.c.getBatchItems()[0].state,'failed');assert.ok(f.c.getBatchItems().slice(1).every(x=>x.state==='pending'));
   });
-  console.log('PASS '+passed+' ready-backlog behavior checks');
+  // BATCH-36 uses the real approval, import, queue, backup and cache functions.
+  const old36=row(62),new36={...row(62),hook:'fixture-replacement-title',ins:'fixture-replacement-insight'};
+  function record(item,d,at='2026-12-21T00:00:00.000Z'){return {key:key(item),revision:d.revision,review:'PASS',human:true,evidence:JSON.stringify(d.evidence),ayah:'fixture-ayah-'+item.a1,reason:'fixture-only review',at};}
+  function stageReplacement(f,item=new36){
+    const d={...draft(item.a1),hook:item.hook,ins:item.ins},ds=f.c.ai03Read('drafts');ds[key(item)]=d;f.c.ai03Write('drafts',ds);
+    const current={...item,ayah:'fixture-ayah-'+item.a1},ref={s:item.s,a1:item.a1,a2:item.a2,key:[item.s,item.a1,item.a2].join(':')};
+    f.c.ai03Current=()=>current;f.c.refs=[ref];const review={reference:ref.key,ayah:current.ayah,hook:current.hook,ins:current.ins,evidence:d.evidence};
+    f.c.ai03ReviewSnapshot={item:current,key:key(item),draft:d,review};
+    f.element('ai03Verdict').value=JSON.stringify({verdict:'PASS',review,reason:'fixture-only review'});
+    f.element('ai03Human').checked=true;return d;
+  }
+  await test('BATCH-36 individual import revokes all older approvals for this exact range, not other episodes',async()=>{
+    const f=fixture([old36,row(63)],[old36,row(63)]),d=stageReplacement(f);const a=f.c.ai03Read('approved');a[key(new36)]=record(new36,d);f.c.ai03Write('approved',a);
+    await f.import([{...draft(62),hook:'third-fixture-title',ins:'third-fixture-insight'}]);
+    assert.deepEqual(Object.keys(f.c.ai03Read('approved')),[key(row(63))]);assert.equal(f.c.getBatchItems()[0].hook,old36.hook);
+    assert.ok(f.c.approvedQueue(f.c.getBatchItems()).ready.every(x=>x.a1!==62));
+  });
+  await test('BATCH-36 individual approval replaces only one row, keeps its number, order, neighbor approval and archive',()=>{
+    const f=fixture([row(61,{state:'failed',detail:'other fixture'}),old36,row(63)],[old36,row(63)]),numbers=f.store.get(seriesKey),other=f.c.ai03Read('approved')[key(row(63))];const before=plain(f.c.getBatchItems());
+    f.store.set('fixture-archive',JSON.stringify([{...row(61),outputs:{xImage:{status:'requested'}}}]));const arch=f.store.get('fixture-archive');
+    stageReplacement(f);f.c.ai03Approve();const after=plain(f.c.getBatchItems());
+    assert.equal(after.length,3);assert.deepEqual(after[0],before[0]);assert.deepEqual(after[2],before[2]);assert.equal(after[1].hook,new36.hook);assert.equal(after[1].ins,new36.ins);assert.equal(after[1].state,'pending');
+    assert.equal(f.store.get(seriesKey),numbers);assert.equal(f.store.get('fixture-archive'),arch);assert.deepEqual(plain(f.c.ai03Read('approved')[key(row(63))]),plain(other));assert.ok(f.c.ai03Read('approved')[key(new36)]);assert.equal(f.c.ai03Read('approved')[key(old36)],undefined);
+  });
+  await test('BATCH-36 legacy conflicting approvals block old and new until explicit approval',()=>{
+    const f=fixture([old36],[old36]),d=stageReplacement(f),a=f.c.ai03Read('approved');a[key(new36)]=record(new36,d);f.c.ai03Write('approved',a);
+    assert.equal(f.c.approvedQueue(f.c.getBatchItems()).ready.length,0);assert.ok(f.c.ai03ApprovalError({...old36,ayah:'fixture-ayah-62'}));assert.ok(f.c.ai03ApprovalError({...new36,ayah:'fixture-ayah-62'}));
+    f.c.ai03Approve();assert.equal(f.c.ai03ApprovalError({...new36,ayah:'fixture-ayah-62'}),'');assert.ok(f.c.ai03ApprovalError({...old36,ayah:'fixture-ayah-62'}));
+  });
+  await test('BATCH-36 persists replacement after reload and production selects only replacement',async()=>{
+    const f=fixture([old36],[old36]);stageReplacement(f);f.c.ai03Approve();const again=fixture([],[],f.snapshot());
+    assert.equal(again.c.getBatchItems()[0].hook,new36.hook);assert.equal(again.c.approvedQueue(again.c.getBatchItems()).ready.length,1);
+    await again.c.runBatch('pending');assert.equal(again.calls.applied.length,1);assert.equal(again.calls.applied[0].hook,new36.hook);assert.equal(again.calls.applied[0].ins,new36.ins);
+  });
+  await test('BATCH-36 rejected review, no human checkbox or cancellation change neither queue nor ledger',()=>{
+    for(const mode of ['fail','no-human','cancel']){const f=fixture([old36],[old36]);stageReplacement(f);const before=f.snapshot();
+      if(mode==='fail'){const v=JSON.parse(f.element('ai03Verdict').value);v.verdict='FAIL';f.element('ai03Verdict').value=JSON.stringify(v);}
+      if(mode==='no-human')f.element('ai03Human').checked=false;if(mode==='cancel')f.c.allowConfirm=false;
+      f.c.ai03Approve();assert.deepEqual(f.snapshot(),before);}
+  });
+  await test('BATCH-36 queue quota failure does not grant new approval or restore stale approval',()=>{
+    const f=fixture([old36,row(63)],[old36,row(63)]);stageReplacement(f);const before=f.store.get(queueKey);f.c.failWrite=queueKey;f.c.ai03Approve();
+    assert.equal(f.store.get(queueKey),before);assert.equal(f.c.ai03Read('approved')[key(old36)],undefined);assert.equal(f.c.ai03Read('approved')[key(new36)],undefined);assert.ok(f.c.ai03Read('approved')[key(row(63))]);
+  });
+  await test('BATCH-36 approval storage failure leaves previous queue unchanged',()=>{
+    const f=fixture([old36],[old36]);stageReplacement(f);const before=f.snapshot();f.c.failWrite=storageKey('approved');f.c.ai03Approve();assert.deepEqual(f.snapshot(),before);
+  });
+  await test('BATCH-36 duplicate ranges are rejected without changing stored tasks',()=>{
+    const f=fixture([old36,{...old36,hook:'another-duplicate'}],[old36]);stageReplacement(f);const before=f.snapshot();f.c.ai03Approve();assert.deepEqual(f.snapshot(),before);
+  });
+  await test('BATCH-36 standalone approval does not append a new batch row',()=>{
+    const f=fixture([row(63)],[row(63)]);stageReplacement(f);f.c.ai03Approve();assert.equal(f.c.getBatchItems().length,1);assert.ok(f.c.ai03Read('approved')[key(new36)]);
+  });
+  await test('BATCH-36 previously exported version remains archived; replacement awaits deliberate selection',()=>{
+    const f=fixture([{...old36,state:'exported',selected:false,exportedAt:'2026-12-21T00:00:00Z'}],[old36]);
+    f.store.set('fixture-archive',JSON.stringify([{...old36,outputs:{video:{status:'requested',at:'2026-12-21T00:00:00Z'}}}]));const arch=f.store.get('fixture-archive');stageReplacement(f);f.c.ai03Approve();
+    const r=f.c.getBatchItems()[0];assert.equal(r.hook,new36.hook);assert.equal(r.state,'pending');assert.equal(r.selected,false);assert.equal(f.store.get('fixture-archive'),arch);
+  });
+  await test('BATCH-36 title-only replacement of exported archived output fails closed instead of conflating archive entries',()=>{
+    const f=fixture([{...old36,state:'exported'}],[old36]);f.store.set('fixture-archive',JSON.stringify([{...old36,outputs:{video:{status:'requested',at:'2026-12-21T00:00:00Z'}}}]));
+    stageReplacement(f,{...old36,hook:'different-title-only'});const before=f.snapshot();f.c.ai03Approve();assert.deepEqual(f.snapshot(),before);
+  });
+  await test('BATCH-36 backup restore cannot resurrect a superseded approval',async()=>{
+    const f=fixture([new36],[]),d=stageReplacement(f);f.c.ai03Approve();const prior=draft(62),plan=await f.c.ai03BackupPlan({drafts:{[key(old36)]:prior},approved:{[key(old36)]:record(old36,prior)}});f.c.ai03BackupApply(plan);
+    assert.equal(f.c.ai03Read('approved')[key(old36)],undefined);assert.ok(f.c.ai03Read('approved')[key(new36)]);assert.equal(plan.addedApproved,0);
+  });
+  await test('BATCH-36 backup restoration of an unrelated valid approval still works',async()=>{
+    const f=fixture([old36],[old36]);const r=row(63),d=draft(63),plan=await f.c.ai03BackupPlan({drafts:{[key(r)]:d},approved:{[key(r)]:record(r,d)}});f.c.ai03BackupApply(plan);assert.ok(f.c.ai03Read('approved')[key(r)]);assert.equal(plan.addedApproved,1);
+  });
+  await test('BATCH-36 cached video rejects stale key and legacy ambiguous version, preserves valid current version',()=>{
+    const f=fixture([old36],[old36]);const d=stageReplacement(f);const filename='basiirat-ayah-2-62.mp4';f.c.ai03Approve();const at=Date.now()+1000;
+    assert.equal(f.c.ai03CachedVideoAllowed({filename,at,approvalKey:key(old36)}),false);assert.equal(f.c.ai03CachedVideoAllowed({filename,at}),false);assert.equal(f.c.ai03CachedVideoAllowed({filename,at,approvalKey:key(new36)}),true);
+  });
+  await test('BATCH-36 legacy cache with a single unchanged valid approval remains downloadable',()=>{
+    const f=fixture([old36],[old36]);assert.equal(f.c.ai03CachedVideoAllowed({filename:'basiirat-ayah-2-62.mp4',at:Date.now()}),true);
+  });
+  await test('BATCH-36 second approval write failure cannot re-enable old output and can retry safely',()=>{
+    const f=fixture([old36],[old36]);stageReplacement(f);const write=f.c.ai03Write;let writes=0;
+    f.c.ai03Write=(kind,rows)=>{if(kind==='approved'&&++writes===2)throw Error('fixture final approval quota');return write(kind,rows);};
+    f.c.ai03Approve();assert.equal(f.c.getBatchItems()[0].hook,new36.hook);assert.equal(Object.keys(f.c.ai03Read('approved')).length,0);
+    f.c.ai03Write=write;f.c.ai03Approve();assert.ok(f.c.ai03Read('approved')[key(new36)]);assert.equal(f.c.approvedQueue(f.c.getBatchItems()).ready.length,1);
+  });
+  await test('BATCH-36 backup conflicting approvals are rejected before writing',async()=>{
+    const f=fixture([],[]),d1=draft(62),d2={...d1,hook:new36.hook,ins:new36.ins},before=f.snapshot();
+    await assert.rejects(f.c.ai03BackupPlan({drafts:{[key(old36)]:d1,[key(new36)]:d2},approved:{[key(old36)]:record(old36,d1),[key(new36)]:record(new36,d2)}}));assert.deepEqual(f.snapshot(),before);
+  });
+  console.log('PASS '+passed+' ready-backlog and BATCH-36 behavior checks');
 })().catch(error=>{console.error(error);process.exitCode=1;});

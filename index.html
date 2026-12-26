@@ -1365,7 +1365,7 @@
       ++insightSlotVersion;
       const label='سورة '+SURAHS[item.s-1][0]+' ('+item.a1+(item.a1===item.a2?'':'–'+item.a2)+')';
       insightVolatile=true;
-      lastInsightVideo={blob,filename,label,reader:ai03Reader(),at:Date.now()};
+      lastInsightVideo={blob,filename,label,reader:ai03Reader(),at:Date.now(),approvalKey:ai03Key(item)};
       paintInsightVideo();
       const notice=$('insightVideoNotice');
       notice.textContent='جارٍ حفظ آخر فيديو مؤقتًا…';
@@ -1381,9 +1381,10 @@
       const v=lastInsightVideo;
       if(!v||insightSlotBusy||exportBusy||batchBusy||recitationOnly())return;
       try{
+        if(!ai03CachedVideoAllowed(v))throw Error('النسخة المؤقتة لا تطابق الاعتماد الحالي؛ أنشئ فيديو النسخة المعتمدة.');
         requestLocalDownload(v.blob,v.filename);
         $('insightVideoNotice').textContent='طُلب التنزيل. تحقق من وجود الملف في التنزيلات.'+(insightVolatile?' النسخة الحالية متاحة فقط ما دامت الصفحة مفتوحة، فقد تعذر تخزينها.':'');
-      }catch{$('insightVideoNotice').textContent='تعذر طلب التنزيل، حاول مجددًا.';}
+      }catch(e){$('insightVideoNotice').textContent=e.message||'تعذر طلب التنزيل، حاول مجددًا.';}
     });
     $('removeInsightVideo').addEventListener('click',async()=>{
       if(!lastInsightVideo||insightSlotBusy||exportBusy||batchBusy||recitationOnly())return;
@@ -1517,7 +1518,7 @@
       const numbers=seriesNumbers(),number=i=>numbers[[i.s,i.a1,i.a2].join(':')];
       const approved=i=>{
         const k=ai03Key(i),a=approvals[k],d=drafts[k];
-        return !!(i.mode!=='recitation'&&a&&d&&ai03Key(d)===k&&a.key===k&&a.revision==='79cb1cf'&&d.revision===a.revision&&a.review==='PASS'&&a.human===true&&a.ayah&&Array.isArray(d.evidence)&&d.evidence.length&&a.evidence===JSON.stringify(d.evidence));
+        return !!(i.mode!=='recitation'&&a&&d&&!ai03OtherApproval(approvals,i)&&ai03Key(d)===k&&a.key===k&&a.revision==='79cb1cf'&&d.revision===a.revision&&a.review==='PASS'&&a.human===true&&a.ayah&&Array.isArray(d.evidence)&&d.evidence.length&&a.evidence===JSON.stringify(d.evidence));
       };
       const ordered=items.slice().sort((a,b)=>(number(a)||Infinity)-(number(b)||Infinity));
       const ready=ordered.filter(i=>!['exported','running'].includes(i.state)&&approved(i));
@@ -4379,11 +4380,14 @@
           throw Error('اعتماد احتياطي غير مطابق للمسودة أو المستند.');
         checkedApproved.set(key,{key,revision:d.revision,review:'PASS',human:true,evidence:a.evidence,ayah:a.ayah,reason:a.reason,at:a.at});
       }
+      const localDraftKeys=Object.keys(drafts);
+      const backupApproved=Object.fromEntries(checkedApproved);
+      for(const [key,d] of checked)if(checkedApproved.has(key)&&ai03OtherApproval(backupApproved,d))throw Error('توجد اعتمادات احتياطية متعارضة لنطاق واحد.');
       let addedDrafts=0,addedApproved=0,skipped=0;
       for(const [key,d] of checked){
         if(Object.hasOwn(drafts,key)||Object.hasOwn(approved,key)){skipped++;continue;}
         drafts[key]=d;addedDrafts++;
-        if(checkedApproved.has(key)){approved[key]=checkedApproved.get(key);addedApproved++;}
+        if(checkedApproved.has(key)&&!ai03OtherApproval(approved,d)&&!localDraftKeys.some(k=>ai03SameRange(k,d))){approved[key]=checkedApproved.get(key);addedApproved++;}
       }
       return {beforeDrafts,beforeApproved,drafts,approved,addedDrafts,addedApproved,skipped};
     }
@@ -4408,6 +4412,48 @@
       return {s:r.s,a1:r.a1,a2:r.a2,hook:String(currentTitleHook||'').trim(),ins:insightText.value.trim(),ayah:ayahText.value.trim()};
     }
     function ai03Key(item){return JSON.stringify([item.s,item.a1,item.a2,item.hook,item.ins]);}
+    // BATCH-36: one active approval per exact Quran range; preserve the existing row and series number.
+    function ai03SameRange(key,item){
+      try{const p=JSON.parse(key);return Array.isArray(p)&&p.length===5&&p[0]===item.s&&p[1]===item.a1&&p[2]===item.a2;}catch{return false;}
+    }
+    function ai03CachedVideoAllowed(v){
+      const match=/^basiirat-ayah-(\d+)-(\d+)(?:-(\d+))?\.(mp4|webm)$/.exec(v.filename);
+      if(!match)return false;
+      const item={s:Number(match[1]),a1:Number(match[2]),a2:Number(match[3]||match[2])};
+      const rows=ai03Read('approved'),drafts=ai03Read('drafts');
+      const keys=Object.keys(rows).filter(k=>ai03SameRange(k,item));
+      if(keys.length!==1)return false;
+      const k=keys[0],a=rows[k],d=drafts[k];
+      if(!a||!d||ai03Key(d)!==k||a.key!==k||a.human!==true||a.review!=='PASS'||a.revision!=='79cb1cf'||a.revision!==d.revision||!a.ayah||a.evidence!==JSON.stringify(d.evidence)||!Number.isFinite(Date.parse(a.at))||!Number.isFinite(v.at)||Date.parse(a.at)>v.at)return false;
+      return v.approvalKey?v.approvalKey===k:Object.keys(drafts).filter(key=>ai03SameRange(key,item)).length===1;
+    }
+    function ai03OtherApproval(rows,item){
+      const key=ai03Key(item);
+      return Object.keys(rows).some(k=>k!==key&&ai03SameRange(k,item));
+    }
+    function ai03CommitReplacement(item,record){
+      const key=ai03Key(item),rows=ai03Read('approved'),items=getBatchItems();
+      if(record.key!==key)throw Error('الاعتماد لا يطابق النسخة الحالية.');
+      const matches=items.map((r,i)=>({r,i})).filter(({r})=>r.s===item.s&&r.a1===item.a1&&r.a2===item.a2);
+      if(matches.length>1)throw Error('توجد مهام مكررة لهذا النطاق؛ لم يُعتمد البديل.');
+      const hit=matches[0];
+      const changed=hit&&ai03Key(hit.r)!==key;
+      if(hit?.r.state==='running')throw Error('الحلقة قيد الإنتاج؛ أعد المحاولة بعد التوقف.');
+      if(changed&&hit.r.state==='exported'){
+        if(!findArchive(hit.r,'video').exact?.outputs.video)throw Error('تحقق من حفظ المخرج السابق في الأرشيف قبل استبدال المهمة.');
+        if(contentArchiveKey(hit.r)===contentArchiveKey(item))throw Error('العنوان فقط تغير لمخرج مؤرشف؛ يلزم فحص الأرشيف قبل استبداله.');
+      }
+      // Persist revocation first. If storage fails later, no stale approval is regranted.
+      const revoked={...rows};
+      for(const k of Object.keys(revoked))if(ai03SameRange(k,item))delete revoked[k];
+      if(changed||ai03OtherApproval(rows,item))ai03Write('approved',revoked);
+      if(changed){
+        items[hit.i]={...hit.r,hook:item.hook,ins:item.ins,state:'pending',selected:hit.r.selected,detail:'',exportedAt:null};
+        if(!saveBatchItems(items))throw Error('تعذر تحديث مهمة الدفعة؛ لم يُمنح اعتماد جديد.');
+      }
+      const next={...revoked,[key]:record};
+      ai03Write('approved',next);
+    }
     function ai03String(v,max){
       if(typeof v!=='string'||!v.trim()||v!==v.trim()||v.length>max||/[\r\n|]/.test(v))throw Error('نص غير صالح أو طويل جدًا.');
       return v;
@@ -4426,7 +4472,8 @@
     function ai03ApprovalError(item=ai03Current(),requireAyah=true){
       try{
         if(!item||!item.hook||!item.ins)return 'أدخل بصيرة وعنوانًا ثم راجعهما.';
-        const key=ai03Key(item),a=ai03Read('approved')[key],d=ai03Read('drafts')[key];
+        const key=ai03Key(item),rows=ai03Read('approved'),a=rows[key],d=ai03Read('drafts')[key];
+        if(ai03OtherApproval(rows,item))return 'توجد اعتمادات متعارضة لهذا النطاق؛ أعد اعتماد النسخة الصحيحة فرديًا.';
         if(!a||!d||a.key!==key||a.revision!=='79cb1cf'||a.review!=='PASS'||a.human!==true||a.evidence!==JSON.stringify(d.evidence)||!a.ayah)return 'البصيرة غير معتمدة؛ افتح إعداد البصيرة والمراجعة.';
         if(requireAyah&&a.ayah!==item.ayah)return 'تغير النص القرآني منذ الاعتماد؛ أعد المراجعة.';
         const source=tafsirReferencePanel?.peekVerified(ai03Ref(item.s,item.a1,item.a2));
@@ -4511,7 +4558,7 @@
         if(drafts.length>1)appendBatchItems(drafts,getBatchItems());
         if(!confirm(drafts.length===1?'هل تريد استبدال عنوان وبصيرة الحلقة الحالية بمسودة غير معتمدة؟':'هل تريد تجهيز مسودات الدفعة؟ ستُضاف إلى المهام عند الضغط على إضافة الدفعة.'))return;
         const saved=ai03Read('drafts'),approved=ai03Read('approved');
-        if(drafts.length===1){const previous=ai03Current();if(previous)delete approved[ai03Key(previous)];}
+        if(drafts.length===1){for(const k of Object.keys(approved))if(ai03SameRange(k,drafts[0]))delete approved[k];}
         for(const d of drafts){
           const k=ai03Key(d);
           if(drafts.length>1&&JSON.stringify(saved[k])===JSON.stringify(d))continue;
@@ -4555,9 +4602,8 @@
         if(v.verdict!=='PASS'||typeof v.reason!=='string'||!v.reason.trim()||!r||r.reference!==snap.review.reference||r.ayah!==item.ayah||r.hook!==item.hook||r.ins!==item.ins||JSON.stringify(r.evidence)!==JSON.stringify(d.evidence))throw Error('المراجعة الثانية غير مقبولة أو لا تطابق الحلقة.');
         if(!$('ai03Human').checked)throw Error('المراجعة البشرية إلزامية.');
         if(!confirm('هل تعتمد معنى العنوان والبصيرة الحاليين بناءً على التفسير؟ لا يعني ذلك نشر المحتوى.'))return;
-        const rows=ai03Read('approved');
-        rows[snap.key]={key:snap.key,revision:d.revision,review:'PASS',human:true,evidence:JSON.stringify(d.evidence),ayah:item.ayah,reason:v.reason,at:new Date().toISOString()};
-        ai03Write('approved',rows);ai03ResetReview();ai03Status('تم اعتماد هذه النسخة فقط؛ يمكنك إنتاجها.','ok');
+        ai03CommitReplacement(item,{key:snap.key,revision:d.revision,review:'PASS',human:true,evidence:JSON.stringify(d.evidence),ayah:item.ayah,reason:v.reason,at:new Date().toISOString()});
+        ai03BatchReset();ai03ResetReview();ai03Status('تم اعتماد هذه النسخة فقط؛ يمكنك إنتاجها.','ok');
       }catch(e){ai03Status('لم يُعتمد المحتوى: '+e.message,'err');}
     }
     $('ai03Prepare').addEventListener('click',ai03Prepare);
@@ -4781,9 +4827,8 @@
         ai03BatchAssertFresh(entry);
         if(!entry.ayah||!entry.reason)throw Error('بيانات المراجعة ناقصة.');
         if(!confirm('هل قرأت النص القرآني والتفسير الكامل والمستندات، وتحققت من معنى العنوان والبصيرة لهذه الحلقة وحدها؟ لا يعني الاعتماد النشر.'))return;
-        const rows=ai03Read('approved');
-        rows[entry.key]={key:entry.key,revision:entry.draft.revision,review:'PASS',human:true,evidence:JSON.stringify(entry.draft.evidence),ayah:entry.ayah,reason:entry.reason,at:new Date().toISOString()};
-        ai03Write('approved',rows);entry.state='approved';
+        ai03CommitReplacement(entry.draft,{key:entry.key,revision:entry.draft.revision,review:'PASS',human:true,evidence:JSON.stringify(entry.draft.evidence),ayah:entry.ayah,reason:entry.reason,at:new Date().toISOString()});
+        entry.state='approved';
         ai03BatchRender();if(!ai03SaveProgress(session))return;
         ai03BatchStatus(ai03BatchSummary(),'ok');
         if(session.entries.every(e=>['approved','already'].includes(e.state)))$('ai03BatchPanel').open=false;
