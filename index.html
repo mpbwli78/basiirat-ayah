@@ -806,6 +806,12 @@
           <input id="publishTrends" type="text" maxlength="84" placeholder="#وسم_مرتبط_بالحلقة">
           <small>أضف حتى وسمين بعد التحقق من رواجهما وارتباطهما بالحلقة. تُحفظ الأرقام على هذا المتصفح، والوسوم لهذه الجلسة فقط.</small>
         </div>
+        <details id="recitationCoverPanel" hidden style="margin:12px 0">
+          <summary style="cursor:pointer;color:var(--gold);font-weight:700">غلاف التلاوة ومعاينته</summary>
+          <div id="recitationCoverImage"></div>
+          <small id="recitationCoverNote" role="status"></small>
+          <button type="button" class="btn btn-outline" id="saveRecitationCover">تنزيل غلاف التلاوة PNG</button>
+        </details>
         <div class="seo-box" id="seoPreview"></div>
         <div class="row-2">
           <button type="button" class="btn btn-outline" id="copyTitleBtn">📋 نسخ العنوان فقط</button>
@@ -1138,12 +1144,12 @@
         const full=a1===1&&a2===SURAHS[s-1][1],single=a1===a2;
         const surah='سورة '+sName;
         const heading=full?surah+' كاملة':surah+' | '+(single?'الآية '+a1:'الآيات '+a1+'–'+a2);
-        const title=clipLabel(heading+' | تلاوة الشيخ '+reader+' | بصيرة آية',100);
+        const number=recitationDisplay?.number;const title=clipLabel((number?'التلاوة '+number+' | ':'')+heading+' | تلاوة الشيخ '+reader+' | بصيرة آية',100);
         const intro=full?'تلاوة '+surah+' كاملة':single?'تلاوة الآية '+a1+' من '+surah:
           'تلاوة من '+surah+'، من الآية '+a1+' إلى الآية '+a2;
         const follow=platform==='youtube'?'اشترك في القناة':'تابع «بصيرة آية»';
         const tags='#القرآن_الكريم #سورة_'+sName.replace(/\s+/g,'_')+' #'+reader.replace(/\s+/g,'_')+' #تلاوة #بصيرة_آية';
-        const desc=intro+' بصوت الشيخ '+reader+'.\n\n🌿 بصيرة آية | تلاوات قرآنية وبصائر إيمانية\n\n'+
+        const desc=(number?'التلاوة رقم '+number+'\n':'')+intro+' بصوت الشيخ '+reader+'.\n\n🌿 بصيرة آية | تلاوات قرآنية وبصائر إيمانية\n\n'+
           follow+' وشارك المقطع مع من تحب.\n\n'+tags;
         return {title,desc};
       }
@@ -1198,6 +1204,9 @@
       return {title,desc:[opening,teaser,details,identity,follow,hashtags,credit].join('\n\n')};
     }
     function updateSEO(){
+      refreshRecitationNumber();
+      $('recitationCoverPanel').hidden=!recitationOnly();
+      if($('recitationCoverPanel').open&&recitationOnly())queueMicrotask(()=>refreshRecitationCover());
       queueMicrotask(refreshEstimate);
       if($('coverPanel').open)queueMicrotask(()=>refreshEpisodeCover());
       const profile=exportProfile(),p=metadataPlatform.value;
@@ -1236,6 +1245,63 @@
 
     // VIS-05.4: local, format-specific content registry. No media files or publish claims.
     const ARCHIVE_STORAGE='basiirat_archive_v1';
+    const RECITATION_NUMBERS='basiirat_recitation_numbers_v1';
+    let recitationDisplay=null,activeRecitationEpisode=null;
+    function readRecitationNumbers(){
+      const raw=localStorage.getItem(RECITATION_NUMBERS);
+      return raw===null?{}:JSON.parse(raw);
+    }
+    function planRecitationNumbers(rows,local={},incoming={}){
+      const numbers=Object.create(null),used=new Set();
+      let last=0;
+      function absorb(source){
+        if(!source||typeof source!=='object'||Array.isArray(source))throw Error('سجل أرقام التلاوات غير صالح.');
+        for(const [key,n] of Object.entries(source)){
+          let parts;try{parts=JSON.parse(key);}catch{throw Error('هوية تلاوة غير صالحة.');}
+          if(!Array.isArray(parts)||(parts.length!==5&&parts.length!==6)||parts[3]!=='recitation'||typeof parts[4]!=='string'||(parts.length===6&&parts[5]!=='16:9')||JSON.stringify(parts)!==key||!parts.slice(0,3).every(Number.isSafeInteger)||!validProductionRange(parts[0],parts[1],parts[2],true)||!Number.isSafeInteger(n)||n<1||n>999999)throw Error('رقم تلاوة غير صالح.');
+          if(Object.hasOwn(numbers,key)){if(numbers[key]!==n)throw Error('تعارض رقم التلاوة في النسخة الاحتياطية؛ لم تُدمج الأرقام.');continue;}
+          if(used.has(n))throw Error('رقم تلاوة مكرر؛ لم تُدمج الأرقام.');
+          numbers[key]=n;used.add(n);last=Math.max(last,n);
+        }
+      }
+      absorb(local);absorb(incoming);
+      for(const row of rows){
+        if(row.mode!=='recitation')continue;
+        const key=contentArchiveKey(row);
+        if(!Object.hasOwn(numbers,key)){
+          if(last>=999999)throw Error('بلغ ترقيم التلاوات الحد الأقصى.');
+          numbers[key]=++last;
+        }
+      }
+      return numbers;
+    }
+    function writeRecitationNumbers(numbers){
+      const value=JSON.stringify(numbers);
+      if(localStorage.getItem(RECITATION_NUMBERS)!==value)localStorage.setItem(RECITATION_NUMBERS,value);
+    }
+    function recitationNumberFor(item,reserve=false){
+      if(!item||item.mode!=='recitation')return null;
+      const numbers=planRecitationNumbers([...archiveRecords(),item],readRecitationNumbers());
+      if(reserve)writeRecitationNumbers(numbers);
+      return numbers[contentArchiveKey(item)];
+    }
+    async function reserveRecitationNumber(item){
+      if(navigator.locks?.request)return navigator.locks.request('basiirat-recitation-number-v1',()=>recitationNumberFor(item,true));
+      return recitationNumberFor(item,true);
+    }
+    function refreshRecitationNumber(){
+      recitationDisplay=null;
+      if(!recitationOnly())return;
+      const item=currentArchiveItem();
+      if(item){recitationDisplay={key:contentArchiveKey(item),number:null};try{recitationDisplay.number=recitationNumberFor(item);}catch{}}
+    }
+    function videoRecitationNumber(job){
+      if(job)return job.episodeNumber||null; // old checkpoints retain their original frames
+      if(activeRecitationEpisode!==null)return activeRecitationEpisode;
+      const ref=selectedReference(),key=ref?contentArchiveKey({...ref,mode:'recitation',wide:wideRecitation()}):null;
+      if(key&&recitationDisplay?.key!==key)refreshRecitationNumber();
+      return key?recitationDisplay?.number||null:null;
+    }
     const archiveList=$('archiveList'),archiveCount=$('archiveCount'),archiveStatus=$('archiveStatus'),archiveSearch=$('archiveSearch');
     const archiveKind=$('archiveKind'),archivePlatform=$('archivePlatform'),archiveState=$('archiveState'),archiveResultCount=$('archiveResultCount'),archiveMoreBtn=$('archiveMoreBtn');
     const ARCHIVE_PAGE_SIZE=20;
@@ -1372,7 +1438,10 @@
       }
       return [...map.values()];
     }
-    function saveArchive(rows){localStorage.setItem(ARCHIVE_STORAGE,JSON.stringify(rows));}
+    function saveArchive(rows){
+      if(rows.some(row=>row.mode==='recitation'))writeRecitationNumbers(planRecitationNumbers(rows,readRecitationNumbers()));
+      localStorage.setItem(ARCHIVE_STORAGE,JSON.stringify(rows));
+    }
     function findArchive(item,kind,rows=archiveRecords()){
       if(!item)return {exact:null,related:[]};
       const key=contentArchiveKey(item),exact=rows.find(r=>contentArchiveKey(r)===key&&r.outputs[kind])||null;
@@ -1393,6 +1462,10 @@
     }
     function reserveArchiveOutput(item,kind,filename,platforms){
       const rows=archiveRecords(),key=contentArchiveKey(item);
+      if(item.mode==='recitation'){
+        const n=recitationNumberFor(item,true);
+        if(item.episodeNumber!=null&&item.episodeNumber!==n)throw Error('تغير رقم التلاوة؛ لم يُنزّل فيديو برقم متعارض.');
+      }
       let row=rows.find(r=>contentArchiveKey(r)===key);
       if(!row){row={...item,outputs:{},publication:{}};rows.push(row);}
       const old=row.outputs[kind],at=new Date().toISOString();
@@ -1507,7 +1580,7 @@
     // ARCHIVE-18: reporting/filter functions never write records or infer external publication.
     function archiveLatest(row){return Math.max(0,...Object.values(row.outputs).map(o=>Date.parse(o.at||'')||0));}
     function archiveSearchText(value){return normalizeArchiveInsight(value).toLowerCase().replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-1776));}
-    function archiveNumber(row,numbers){return row.mode==='recitation'?null:numbers[[row.s,row.a1,row.a2].join(':')]||null;}
+    function archiveNumber(row,numbers){return row.mode==='recitation'?(numbers.recitations?.[contentArchiveKey(row)]||null):numbers[[row.s,row.a1,row.a2].join(':')]||null;}
     function archiveSection(rows,kind){return rows.filter(row=>kind==='all'||(kind==='recitation')===(row.mode==='recitation'));}
     function archiveMatches(row,numbers,platform,state,query){
       const platforms=platform==='all'?Object.keys(PUBLICATION_PLATFORMS):[platform];
@@ -1522,7 +1595,7 @@
       if(!query)return true;
       const n=archiveNumber(row,numbers);
       if(/^\d+$/.test(query))return n!==null?Number(n)===Number(query):Number(query)>=row.a1&&Number(query)<=row.a2;
-      const hay=archiveSearchText([n?'الحلقة '+n:'',SURAHS[row.s-1][0],row.hook,row.ins,row.reciter,row.a1,row.a2,row.a1+'–'+row.a2,row.s+':'+row.a1+'-'+row.a2].join(' '));
+      const hay=archiveSearchText([n?(row.mode==='recitation'?'التلاوة ':'الحلقة ')+n:'',SURAHS[row.s-1][0],row.hook,row.ins,row.reciter,row.a1,row.a2,row.a1+'–'+row.a2,row.s+':'+row.a1+'-'+row.a2].join(' '));
       return query.split(/\s+/).every(word=>hay.includes(word));
     }
     function archiveMetrics(rows){
@@ -1562,7 +1635,7 @@
       const key=contentArchiveKey(row),number=archiveNumber(row,numbers),card=document.createElement('details');
       card.className='archive-entry';card.dataset.archiveKey=key;card.open=expanded.has(key);
       const summary=document.createElement('summary');
-      const title=document.createElement('span');title.className='archive-heading';title.textContent=(number?'الحلقة '+number+' — ':row.mode==='recitation'?'تلاوة — ':'دون رقم — ')+(row.hook||(row.mode==='recitation'?'تلاوة':'بصيرة قرآنية'));
+      const title=document.createElement('span');title.className='archive-heading';title.textContent=(number?(row.mode==='recitation'?'التلاوة ':'الحلقة ')+number+' — ':row.mode==='recitation'?'تلاوة — ':'دون رقم — ')+(row.hook||(row.mode==='recitation'?'تلاوة':'بصيرة قرآنية'));
       const ref=document.createElement('span');ref.className='archive-reference';ref.textContent='سورة '+SURAHS[row.s-1][0]+' ('+row.a1+(row.a2!==row.a1?'–'+row.a2:'')+')'+(archiveLatest(row)?' · '+new Date(archiveLatest(row)).toLocaleDateString('ar'):'');
       const chips=document.createElement('span');chips.className='archive-chips';
       for(const [kind,out] of Object.entries(row.outputs))chips.appendChild(archiveChip(OUTPUT_LABELS[kind]+': '+ARCHIVE_STATE_LABELS[out.status],out.status));
@@ -1582,7 +1655,7 @@
       const expanded=new Set(Array.from(archiveList.querySelectorAll('details[open][data-archive-key]'),el=>el.dataset.archiveKey));
       archiveList.replaceChildren();
       try{
-        const rows=archiveRecords(),query=archiveSearchText(archiveSearch.value),numbers=seriesNumbers();
+        const rows=archiveRecords(),query=archiveSearchText(archiveSearch.value),numbers=seriesNumbers();numbers.recitations=planRecitationNumbers(rows,readRecitationNumbers());
         archiveCount.textContent='('+rows.length+')';archiveStatus.className='status';
         const section=archiveSection(rows,archiveKind.value);paintArchiveMetrics(section);
         const visible=section.filter(r=>archiveMatches(r,numbers,archivePlatform.value,archiveState.value,query));
@@ -1598,7 +1671,7 @@
     archiveSearch.addEventListener('input',resetArchiveFilter);
     for(const field of [archiveKind,archivePlatform,archiveState])field.addEventListener('change',resetArchiveFilter);
     archiveMoreBtn.addEventListener('click',()=>{archiveRenderLimit+=ARCHIVE_PAGE_SIZE;renderArchive();});
-    window.addEventListener('storage',e=>{if((e.key===ARCHIVE_STORAGE||e.key===seriesStorage)&&!batchBusy&&!exportBusy){renderArchive();renderBatchQueue(getBatchItems());}});
+    window.addEventListener('storage',e=>{if((e.key===ARCHIVE_STORAGE||e.key===seriesStorage||e.key===RECITATION_NUMBERS)&&!batchBusy&&!exportBusy){renderArchive();renderBatchQueue(getBatchItems());updateSEO();}});
 
     // VIS-05.2: durable per-row progress within the current local batch.
     const BATCH_STORAGE='basiirat_batch_v4';
@@ -1823,13 +1896,14 @@
     retryFailedBatchBtn.addEventListener('click',()=>runBatch('retry'));
 
     exportJsonBtn.addEventListener('click', () => {
-      let archive;try{migrateBatchArchive(readStoredBatch());archive=archiveRecords();}catch(e){showStatus(archiveStatus,'⚠️ تعذر قراءة الأرشيف للنسخ الاحتياطي.','err');$('archiveDetails').open=true;return;}
+      let archive,recitationNumbers;try{migrateBatchArchive(readStoredBatch());archive=archiveRecords();recitationNumbers=planRecitationNumbers(archive,readRecitationNumbers());}catch(e){showStatus(archiveStatus,'⚠️ تعذر قراءة الأرشيف للنسخ الاحتياطي.','err');$('archiveDetails').open=true;return;}
       let editorial;try{editorial={drafts:ai03Read('drafts'),approved:ai03Read('approved')};}catch(e){alert('⚠️ تعذر قراءة سجل مراجعة البصائر؛ لم تُصدّر نسخة ناقصة.');return;}
       const payload = {
         version: '4.0',
         prefs: JSON.parse(localStorage.getItem('basiirat_prefs_v4') || '{}'),
         batch: getBatchItems(),
         archive,
+        recitationNumbers,
         editorial,
         current: {
           surah: surahSelect.value,
@@ -1870,12 +1944,18 @@
         }
         if(Object.hasOwn(data,'archive')&&!Array.isArray(data.archive))throw Error('أرشيف غير صالح');
         let currentArchive;
+        // Reject conflicting numbers before changing archive or editorial data.
+        const incomingNumbers=Object.hasOwn(data,'recitationNumbers')?data.recitationNumbers:{};
+        planRecitationNumbers([],readRecitationNumbers(),incomingNumbers);
         try{currentArchive=archiveRecords();}catch(e){
           if(!Array.isArray(data.archive)||!confirm('الأرشيف المحلي غير قابل للقراءة. هل تريد استعادته من النسخة المستوردة مع حفظ النص التالف جانبًا؟'))throw e;
           const restoredArchive=mergeArchiveRecords([],data.archive);
           localStorage.setItem(ARCHIVE_STORAGE+'_recovery_'+Date.now(),localStorage.getItem(ARCHIVE_STORAGE)||'');
+          writeRecitationNumbers(planRecitationNumbers(restoredArchive,readRecitationNumbers(),incomingNumbers));
           saveArchive(restoredArchive);currentArchive=restoredArchive;
         }
+        const combinedArchive=Array.isArray(data.archive)?mergeArchiveRecords(currentArchive,data.archive):currentArchive;
+        writeRecitationNumbers(planRecitationNumbers(combinedArchive,planRecitationNumbers(currentArchive,readRecitationNumbers()),incomingNumbers));
         migrateBatchArchive(readStoredBatch());
         if(Array.isArray(data.archive))saveArchive(mergeArchiveRecords(archiveRecords(),data.archive));
         if(Array.isArray(data.batch))migrateBatchArchive(data.batch.map(normalizeBatchRow));
@@ -3671,7 +3751,8 @@
         }
       }
 
-      const refLabel = verseCounterLabel(job?.label??getRefString(),timeline,row,job);
+      const episode=only?videoRecitationNumber(job):null;
+      const refLabel = verseCounterLabel(job?.label??getRefString(),timeline,row,job)+(episode?' · التلاوة '+episode:'');
       const key=JSON.stringify([W,H,only,only?displayAyah:ayahText.value,only?'':insightText.value,(job?.size??ayahSizeSlider.value),insightSizeSlider.value,(job?.wave??waveToggle.checked),document.fonts.status]);
       if(!fitVideoTextLayout.cache || fitVideoTextLayout.cache.key!==key) {
         const layout=fitVideoTextLayout(ctx,displayAyah,insightText.value.trim(),Number((job?.size??ayahSizeSlider.value))||54,Number(insightSizeSlider.value)||40,(job?.wave??waveToggle.checked),only,only&&W>H);
@@ -4147,7 +4228,7 @@
       line(spec.reference,1270,53,gold);
       if(spec.number){
         c.beginPath();c.roundRect(343,1350,394,104,52);c.fillStyle=gold;c.fill();
-        line('الحلقة '+spec.number,1400,50,'#08182c',355);
+        line((spec.recitation?'التلاوة ':'الحلقة ')+spec.number,1400,50,'#08182c',355);
       }
       return card;
     }
@@ -4177,6 +4258,44 @@
         }
       }catch(e){note.textContent=e.message;}
     }
+    function recitationCoverSpec(){
+      const item=recitationOnly()?currentArchiveItem():null;
+      if(!item)return null;
+      const number=recitationNumberFor(item),range=item.a1===item.a2?'الآية '+item.a1:'الآيات '+item.a1+' إلى '+item.a2;
+      return {key:contentArchiveKey(item),number,recitation:true,title:'تلاوة الشيخ '+ai03Reader(),reference:'سورة '+SURAHS[item.s-1][0]+'  •  '+range,scene:NATURE_SCENES[(number-1)%NATURE_SCENES.length]};
+    }
+    async function refreshRecitationCover(download=false){
+      const panel=$('recitationCoverPanel'),target=$('recitationCoverImage'),note=$('recitationCoverNote');
+      if(!panel.open||!recitationOnly())return;
+      try{
+        let spec=recitationCoverSpec();
+        if(!spec){target.replaceChildren();note.textContent='اختر نطاقًا صحيحًا.';return;}
+        if(download){
+          if(exportBusy||batchBusy||xImageBusy)return;
+          const key=spec.key;
+          await reserveRecitationNumber(currentArchiveItem());
+          spec=recitationCoverSpec();
+          if(!spec||spec.key!==key)throw Error('تغير نطاق التلاوة؛ أعد المحاولة.');
+          refreshRecitationNumber();
+        }
+        await document.fonts.ready;
+        const current=()=>panel.open&&recitationOnly()&&JSON.stringify(spec)===JSON.stringify(recitationCoverSpec());
+        if(!current())return;
+        const card=paintEpisodeCover(spec);
+        card.style.cssText='display:block;width:100%;max-width:230px;margin:10px auto;border-radius:14px';
+        card.setAttribute('aria-label',spec.title+' — '+spec.reference);
+        target.replaceChildren(card);
+        note.textContent='غلاف مستقل؛ لا يغير مدة الفيديو. الرقم يُثبّت عند التنزيل أو بدء التصدير.';
+        if(download){
+          const blob=await new Promise(resolve=>card.toBlob(resolve,'image/png'));
+          if(!blob||!current())throw Error('تغيرت التلاوة؛ أعد المحاولة.');
+          requestLocalDownload(blob,'basiirat-recitation-cover-'+spec.number+'.png');
+          updateSEO();
+        }
+      }catch(e){note.textContent=e.message;}
+    }
+    $('recitationCoverPanel').addEventListener('toggle',()=>refreshRecitationCover());
+    $('saveRecitationCover').addEventListener('click',()=>refreshRecitationCover(true));
     $('coverPanel').addEventListener('toggle',()=>refreshEpisodeCover());
     $('includeCover').addEventListener('change',()=>{refreshEstimate();if($('coverPanel').open)refreshEpisodeCover();});
     $('saveCover').addEventListener('click',()=>refreshEpisodeCover(true));
@@ -4271,6 +4390,11 @@
         const {lead,silentDur,pauseBetween,tailSeconds,totalDuration}=recordingTimes(recOnly,ayahDur,insightDur,revealMode,!!coverSpec);
         const durationError=platformDurationError(profile,totalDuration);
         if(durationError)throw Error(durationError);
+        if(recOnly){
+          archiveItem.episodeNumber=await reserveRecitationNumber(archiveItem);
+          activeRecitationEpisode=archiveItem.episodeNumber;
+          refreshRecitationNumber();
+        }
         if(!recOnly && totalDuration>=59){
           const refLabel='سورة '+SURAHS[archiveItem.s-1][0]+' ('+archiveItem.a1+(archiveItem.a2!==archiveItem.a1?'–'+archiveItem.a2:'')+')';
           const note=profile.platforms.includes('youtube')
@@ -4501,8 +4625,8 @@
         ayahAudio?.pause();insightAudio?.pause();combinedStream?.getTracks().forEach(track=>track.stop());
         if(audioCtx&&audioCtx.state!=='closed')await audioCtx.close().catch(()=>{});
         stopWakeLock?.();
-        exportBusy=false;unlock();renderBtn.disabled=false;
-        if(!batchBusy){renderBatchQueue(getBatchItems());renderArchive();}
+        activeRecitationEpisode=null;exportBusy=false;unlock();renderBtn.disabled=false;
+        if(!batchBusy){renderBatchQueue(getBatchItems());renderArchive();updateSEO();}
       }
     }
 
@@ -5345,6 +5469,6 @@
   <script src="./direct-mp4.js"></script>
   <script src="./codec.js"></script>
   <script src="./checkpoint.js"></script>
-  <script src="./recitation-export.js?v=pause1"></script>
+  <script src="./recitation-export.js?v=number1"></script>
 </body>
 </html>
