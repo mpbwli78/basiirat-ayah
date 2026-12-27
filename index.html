@@ -818,7 +818,7 @@
           <div id="xExportStatus" class="status" role="status"></div>
         </div>
         <label>بيانات النشر حسب المنصة (تتحدث تلقائياً):</label>
-        <select id="metadataPlatform" aria-label="منصة بيانات النشر"><option value="youtube">YouTube Shorts</option><option value="unified">وصف موحد لفيسبوك وإنستغرام وتيك توك</option><option value="facebook">Facebook Reels</option><option value="tiktok">TikTok</option><option value="x">X</option></select>
+        <select id="metadataPlatform" aria-label="منصة بيانات النشر"><option value="youtube">YouTube Shorts</option><option value="unified">وصف موحد لفيسبوك وإنستغرام وتيك توك</option><option value="facebook">Facebook Reels</option><option value="tiktok">TikTok</option><option value="instagram">Instagram Reels</option><option value="x">X</option></select>
         <div id="episodePublishing" hidden>
           <label for="publishNumber">رقم الحلقة في السلسلة</label>
           <input id="publishNumber" type="text" inputmode="numeric" maxlength="6" placeholder="أدخل رقم الحلقة">
@@ -830,9 +830,14 @@
             <small id="coverNote" role="status"></small>
             <button type="button" class="btn btn-outline" id="saveCover">تنزيل الغلاف PNG</button>
           </details>
-          <label for="publishTrends">وسوم رائجة للمنصة المختارة (اختياري)</label>
+        </div>
+        <div id="publishKeywordFields" hidden>
+          <label for="publishTrends">وسوم بحث إضافية للمنصة المختارة (اختياري)</label>
           <input id="publishTrends" type="text" maxlength="84" placeholder="#وسم_مرتبط_بالحلقة">
-          <small>أضف حتى وسمين بعد التحقق من رواجهما وارتباطهما بالحلقة. تُحفظ الأرقام على هذا المتصفح، والوسوم لهذه الجلسة فقط.</small>
+          <small id="publishKeywordHint"></small>
+          <label for="publishKeywordSource">مصدر الرواج وتاريخ التحقق (اختياري، لا يُنسخ)</label>
+          <input id="publishKeywordSource" maxlength="160" placeholder="مثال: YouTube Studio — 2026/12/27">
+          <small id="publishKeywordNotice" role="status"></small>
         </div>
         <details id="recitationCoverPanel" hidden style="margin:12px 0">
           <summary style="cursor:pointer;color:var(--gold);font-weight:700">غلاف التلاوة ومعاينته</summary>
@@ -1093,7 +1098,25 @@
     // Publication metadata only. The series has its own numbering, independent of queue order.
     const seriesStorage='basiirat_publication_numbers_v1';
     const seriesSeed=Object.fromEntries(['2:14:16','2:17:18','2:19:20','2:21:22','2:23:24','2:25:25','2:26:27','2:28:29','2:30:31','2:32:33','2:34:36','2:37:39'].map((key,i)=>[key,i+10]));
-    const sessionTags=new Map();
+    // SEO-08: local metadata only; suggestions are not verified live trends.
+    const keywordStorage='basiirat_publication_keywords_v1',sessionTags=new Map();
+    const englishSurahs='Al-Fatihah|Al-Baqarah|Ali Imran|An-Nisa|Al-Maidah|Al-Anam|Al-Araf|Al-Anfal|At-Tawbah|Yunus|Hud|Yusuf|Ar-Rad|Ibrahim|Al-Hijr|An-Nahl|Al-Isra|Al-Kahf|Maryam|Ta-Ha|Al-Anbiya|Al-Hajj|Al-Muminun|An-Nur|Al-Furqan|Ash-Shuara|An-Naml|Al-Qasas|Al-Ankabut|Ar-Rum|Luqman|As-Sajdah|Al-Ahzab|Saba|Fatir|Ya-Sin|As-Saffat|Sad|Az-Zumar|Ghafir|Fussilat|Ash-Shura|Az-Zukhruf|Ad-Dukhan|Al-Jathiyah|Al-Ahqaf|Muhammad|Al-Fath|Al-Hujurat|Qaf|Adh-Dhariyat|At-Tur|An-Najm|Al-Qamar|Ar-Rahman|Al-Waqiah|Al-Hadid|Al-Mujadilah|Al-Hashr|Al-Mumtahanah|As-Saff|Al-Jumuah|Al-Munafiqun|At-Taghabun|At-Talaq|At-Tahrim|Al-Mulk|Al-Qalam|Al-Haqqah|Al-Maarij|Nuh|Al-Jinn|Al-Muzzammil|Al-Muddaththir|Al-Qiyamah|Al-Insan|Al-Mursalat|An-Naba|An-Naziat|Abasa|At-Takwir|Al-Infitar|Al-Mutaffifin|Al-Inshiqaq|Al-Buruj|At-Tariq|Al-Ala|Al-Ghashiyah|Al-Fajr|Al-Balad|Ash-Shams|Al-Layl|Ad-Duha|Ash-Sharh|At-Tin|Al-Alaq|Al-Qadr|Al-Bayyinah|Az-Zalzalah|Al-Adiyat|Al-Qariah|At-Takathur|Al-Asr|Al-Humazah|Al-Fil|Quraysh|Al-Maun|Al-Kawthar|Al-Kafirun|An-Nasr|Al-Masad|Al-Ikhlas|Al-Falaq|An-Nas'.split('|');
+    const englishReaders={'Ghamadi_40kbps':'Saad Al-Ghamdi','Abu_Bakr_Ash-Shaatree_128kbps':'Abu Bakr Al-Shatri','Abdullah_Basfar_192kbps':'Abdullah Basfar','Hani_Rifai_192kbps':'Hani Ar-Rifai','Nasser_Alqatami_128kbps':'Nasser Al-Qatami','Husary_128kbps':'Mahmoud Khalil Al-Husary','Minshawy_Murattal_128kbps':'Mohamed Siddiq Al-Minshawi','MaherAlMuaiqly128kbps':'Maher Al-Muaiqly','Alafasy_128kbps':'Mishary Rashid Alafasy'};
+    function keywordKey(r,platform){return (recitationOnly()?'recitation:'+reciterSelect.value+':':'insight:')+r.key+':'+platform;}
+    function keywordRecords(){try{const obj=JSON.parse(localStorage.getItem(keywordStorage)||'{}');return obj&&typeof obj==='object'&&!Array.isArray(obj)?obj:{};}catch{return {};}}
+    function keywordRecord(key){const row=sessionTags.get(key)||keywordRecords()[key];return {tags:typeof row?.tags==='string'?row.tags.slice(0,84):'',source:typeof row?.source==='string'?row.source.slice(0,160):''};}
+    function saveKeywordRecord(key,row){sessionTags.set(key,row);try{const all=keywordRecords();all[key]=row;localStorage.setItem(keywordStorage,JSON.stringify(all));return true;}catch{return false;}}
+    function uniqueTags(values,max=5){const seen=new Set();return values.filter(v=>{if(!v)return false;const key=v.toLowerCase();if(seen.has(key))return false;seen.add(key);return true;}).slice(0,max);}
+    function extraKeywords(r,platform){return uniqueTags(keywordRecord(keywordKey(r,platform)).tags.split(/[\s#,،]+/u).filter(v=>/^[\p{L}\p{N}_]+$/u.test(v)&&/\p{L}/u.test(v)&&Array.from(v).length<=40),2);}
+    function englishSearchLine(r,only){const name=englishSurahs[r.s-1],reader=englishReaders[reciterSelect.value];if(!name)return '';const range=r.a1===1&&r.a2===SURAHS[r.s-1][1]?'complete surah':r.a1===r.a2?'verse '+r.a1:'verses '+r.a1+'–'+r.a2;return 'Surah '+name+' | '+range+' | Quran recitation'+(only?'':' · Arabic reflection')+(reader?' | '+reader:'');}
+    function publishingHashtags(platform,r,reader,topic,only){const surah='سورة_'+publicationTag(SURAHS[r.s-1][0]),extras=extraKeywords(r,platform),kind=only?'QuranRecitation':'Quran',byReader=reader&&publicationTag(reader),base=['بصيرة_آية',surah];let tags;
+      if(platform==='youtube')tags=[...base,kind,...extras,byReader,topic];
+      else if(platform==='tiktok')tags=[...base,...extras,kind,only?byReader:topic];
+      else if(platform==='instagram')tags=[...base,kind,...extras,only?byReader:topic];
+      else if(platform==='facebook')tags=[...base,...extras,only?byReader:topic,kind];
+      else tags=[...base,kind,...extras,only?byReader:topic];
+      return uniqueTags([...tags,'القرآن_الكريم'],5).map(v=>'#'+v).join(' ');
+    }
     function seriesNumbers(){
       const nums={...seriesSeed};
       try{
@@ -1129,13 +1152,17 @@
     function syncEpisodeFields(platform){
       const r=selectedReference(),box=$('episodePublishing');
       box.hidden=recitationOnly()||!r;
-      if(box.hidden)return;
-      const field=$('publishNumber'),tags=$('publishTrends');
-      field.dataset.ref=r.key;
-      field.value=seriesNumbers()[r.key]||'';
-      $('numberNotice').textContent=field.value?'':'أدخل الرقم إذا رغبت في تضمينه في بيانات النشر.';
-      tags.dataset.id=r.key+':'+platform;
-      tags.value=sessionTags.get(tags.dataset.id)||'';
+      $('publishKeywordFields').hidden=!r;
+      if(!r)return;
+      if(!box.hidden){
+        const field=$('publishNumber');field.dataset.ref=r.key;
+        field.value=seriesNumbers()[r.key]||'';
+        $('numberNotice').textContent=field.value?'':'أدخل الرقم إذا رغبت في تضمينه في بيانات النشر.';
+      }
+      const tags=$('publishTrends'),source=$('publishKeywordSource'),key=keywordKey(r,platform),row=keywordRecord(key);
+      if(tags.dataset.id!==key)$('publishKeywordNotice').textContent='';
+      tags.dataset.id=key;tags.value=row.tags;source.value=row.source;
+      $('publishKeywordHint').textContent='اقتراح مطابق: '+englishSearchLine(r,recitationOnly())+'. حتى وسمين، محفوظان على هذا المتصفح لكل محتوى ومنصة. ليست إثباتًا للرواج.';
     }
     $('publishNumber').addEventListener('change',function(){
       const key=this.dataset.ref;
@@ -1146,10 +1173,13 @@
       if(!error)renderArchive();
       if(error)$('numberNotice').textContent=error+' بقي الرقم السابق.';
     });
-    $('publishTrends').addEventListener('input',function(){
-      sessionTags.set(this.dataset.id,this.value);
+    for(const id of ['publishTrends','publishKeywordSource'])$(id).addEventListener('input',function(){
+      const r=selectedReference(),key=$('publishTrends').dataset.id;
+      if(!r||key!==keywordKey(r,metadataPlatform.value))return;
+      const ok=saveKeywordRecord(key,{tags:$('publishTrends').value,source:$('publishKeywordSource').value});
       const pos=this.selectionStart;
       updateSEO();
+      $('publishKeywordNotice').textContent=ok?'محفوظ محليًا؛ تحقق من الصلة والرواج قبل النشر.':'تعذر الحفظ الدائم؛ متاح لهذه الجلسة فقط.';
       this.setSelectionRange(pos,pos);
     });
     function publicationTag(text){
@@ -1172,12 +1202,16 @@
         const full=a1===1&&a2===SURAHS[s-1][1],single=a1===a2;
         const surah='سورة '+sName;
         const heading=full?surah+' كاملة':surah+' | '+(single?'الآية '+a1:'الآيات '+a1+'–'+a2);
-        const number=recitationDisplay?.number;const title=clipLabel((number?'التلاوة '+number+' | ':'')+heading+' | تلاوة الشيخ '+reader+' | بصيرة آية',100);
+        const number=recitationDisplay?.number;
+        const arabicTitle=(number?'التلاوة '+number+' | ':'')+heading+' | تلاوة الشيخ '+reader;
+        const englishTitle=' | Surah '+englishSurahs[s-1]+' – Quran Recitation';
+        const brandedTitle=arabicTitle+' | بصيرة آية';
+        const title=platform==='youtube'&&brandedTitle.length+englishTitle.length<=100?brandedTitle+englishTitle:clipLabel(brandedTitle,100);
         const intro=full?'تلاوة '+surah+' كاملة':single?'تلاوة الآية '+a1+' من '+surah:
           'تلاوة من '+surah+'، من الآية '+a1+' إلى الآية '+a2;
         const follow=platform==='youtube'?'اشترك في القناة':'تابع «بصيرة آية»';
-        const tags='#القرآن_الكريم #سورة_'+sName.replace(/\s+/g,'_')+' #'+reader.replace(/\s+/g,'_')+' #تلاوة #بصيرة_آية';
-        const desc=(number?'التلاوة رقم '+number+'\n':'')+intro+' بصوت الشيخ '+reader+'.\n\n🌿 بصيرة آية | تلاوات قرآنية وبصائر إيمانية\n\n'+
+        const tags=publishingHashtags(platform,range,reader,'',true);
+        const desc=intro+' بصوت الشيخ '+reader+'.\n'+(number?'التلاوة رقم '+number+'\n':'')+englishSearchLine(range,true)+'\n\n🌿 بصيرة آية | تلاوات قرآنية وبصائر إيمانية\n\n'+
           follow+' وشارك المقطع مع من تحب.\n\n'+tags;
         return {title,desc};
       }
@@ -1185,24 +1219,21 @@
       if(!r)return {title:'',desc:'اختر نطاقًا صحيحًا لتجهيز بيانات النشر.'};
       const hook=String(currentTitleHook||'بصيرة قرآنية').trim().replace(/\s+/g,' ');
       const num=seriesNumbers()[r.key],episode=num?'الحلقة '+num:'';
-      const suffix=' | بصيرة آية'+(num?' #'+num:'');
+      const suffix=' | سورة '+sName+' | بصيرة آية'+(num?' #'+num:'');
       let shortHook=clipLabel(hook,100-suffix.length);
       while(shortHook.length+suffix.length>100)shortHook=clipLabel(shortHook,Array.from(shortHook).length-1);
       const title=shortHook+suffix;
       const reader=ai03Reader(),topic=topicTag(hook);
-      const extras=(sessionTags.get(r.key+':'+platform)||'').split(/[\s#,،]+/u)
-        .filter(v=>/^[\p{L}\p{N}_]+$/u.test(v)&&/\p{L}/u.test(v)&&Array.from(v).length<=40).slice(0,2);
-      const tags=['بصيرة_آية','القرآن_الكريم','سورة_'+publicationTag(sName),topic,...extras];
+      const extras=extraKeywords(r,platform);
       if(platform==='x'){
         const fixed=[episode,ref,ai03Source()].filter(Boolean).join('\n');
         let tail='\n'+fixed+'\n#بصيرة_آية';
-        for(const tag of new Set([...extras,topic,'القرآن_الكريم'])){
-          if(tag!=='بصيرة_آية'&&tail.length+tag.length+2<=105)tail+=' #'+tag;
+        for(const tag of uniqueTags([...extras,topic==='تدبر'?'Quran':topic,'Quran']).filter(t=>t!=='بصيرة_آية')){
+          if(tail.length+tag.length+2<=105){tail+=' #'+tag;break;}
         }
         return {title,desc:clipLabel(hook,140-tail.length)+tail};
       }
-      if(reader)tags.push(publicationTag(reader));
-      if(platform==='youtube')tags.push('Shorts');
+      // Metadata destination is independent of export format.
       const range=r.a1===r.a2?'الآية '+r.a1:(r.a2===r.a1+1?'الآيتان ':'الآيات ')+r.a1+'–'+r.a2;
       const captions=new Map([
         ['خسارة المنافقين باستبدال الإيمان بالكفر',['كيف خسر المنافقون تجارتهم؟','تأمّل ما اختاره المنافقون وما خسروه في تجارتهم.']],
@@ -1218,18 +1249,17 @@
         ['امتثال الملائكة وتكبّر إبليس',['كيف استجابت الملائكة لأمر الله بالسجود لآدم، ولماذا امتنع إبليس؟','تأمّل مسارعة الملائكة إلى امتثال أمر الله وتكبّر إبليس على آدم.']],
         ['قبول توبة آدم ورحمة الله',['كيف تجلّت رحمة الله في قبول توبة آدم عليه السلام؟','تأمّل كيف ألهم الله آدم الدعاء ثم قبل توبته وغفر له.']]
       ]);
-      const [opening,teaser]=captions.get(hook)||[
+      const [,teaser]=captions.get(hook)||[
         /[؟?]$/.test(hook)?hook:'ما الذي نتعلّمه من «'+hook+'»؟',
         'استمع إلى التلاوة وتأمّل معنى '+(r.a1===r.a2?'الآية':r.a2===r.a1+1?'الآيتين':'الآيات')+' من سورة '+sName+'.'
       ];
       const details=['📖 سورة '+sName+' | '+range,reader?'🎙️ تلاوة الشيخ '+reader:'',episode?'🎬 '+episode:''].filter(Boolean).join('\n');
       const identity='🌿 بصيرة آية | تلاوات قرآنية وبصائر إيمانية';
       const follow=(platform==='youtube'?'اشترك في القناة':'تابعنا')+' وشارك المقطع مع من تحب.';
-      const choices=platform==='unified'?[tags[0],tags[2],topic,...extras,reader&&publicationTag(reader),tags[1]].filter(t=>t!=='Shorts'):tags;
-      const hashtags=[...new Set(choices.filter(Boolean))].slice(0,platform==='unified'?5:Infinity).map(tag=>'#'+tag).join(' ');
+      const hashtags=publishingHashtags(platform,r,reader,topic,false);
       const credit='📚 المصدر: المختصر في تفسير القرآن الكريم\nمركز تفسير للدراسات القرآنية — صياغة بالمعنى · CC BY 4.0\n'+
         'https://quranenc.com/ar/browse/arabic_mokhtasar\nhttps://creativecommons.org/licenses/by/4.0/';
-      return {title,desc:[opening,teaser,details,identity,follow,hashtags,credit].join('\n\n')};
+      return {title,desc:[hook+' | سورة '+sName+' — '+range,details,englishSearchLine(r,false),teaser,identity,follow,hashtags,credit].join('\n\n')};
     }
     function updateSEO(){
       refreshRecitationNumber();
@@ -1244,10 +1274,10 @@
       syncEpisodeFields(p);
       const data=buildPlatformMetadata(p);
       copyDescBtn.textContent=p==='unified'?'📋 نسخ الوصف الموحد والوسوم':'📋 نسخ الوصف والوسوم';
-      seoPreview.textContent='📌 '+(recitationOnly()&&p==='youtube'?'YouTube':p==='unified'?'Facebook · Instagram · TikTok':PLATFORM_RULES[p].label)+'\nالعنوان:\n'+data.title+'\n\nالوصف / نص المنشور:\n'+data.desc;
+      seoPreview.textContent='📌 '+(recitationOnly()&&p==='youtube'?'YouTube':p==='unified'?'Facebook · Instagram · TikTok':(p==='instagram'?'Instagram Reels':PLATFORM_RULES[p].label))+'\nالعنوان:\n'+data.title+'\n\nالوصف / نص المنشور:\n'+data.desc;
       return data;
     }
-    platformChecks.forEach(el=>el.addEventListener('change',()=>{if(el.checked&&metadataPlatform.value!=='unified'&&!selectedPlatforms().includes(metadataPlatform.value))metadataPlatform.value=el.value;savePrefs();updateSEO();}));
+    platformChecks.forEach(el=>el.addEventListener('change',()=>{if(el.checked&&!['unified','instagram'].includes(metadataPlatform.value)&&!selectedPlatforms().includes(metadataPlatform.value))metadataPlatform.value=el.value;savePrefs();updateSEO();}));
     metadataPlatform.addEventListener('change',()=>{savePrefs();updateSEO();});
 
     document.querySelectorAll('[data-quick]').forEach(btn => {
@@ -2537,7 +2567,7 @@
       $('recitationFormatBox').hidden=!recitationOnly();
       $('videoDestinations').hidden=wide;
       for(const option of metadataPlatform.options){
-        if(['facebook','tiktok'].includes(option.value))option.disabled=wide;
+        if(['facebook','tiktok','instagram'].includes(option.value))option.disabled=wide;
       }
       if(wide)metadataPlatform.value='youtube';
       const {width,height}=exportProfile();
