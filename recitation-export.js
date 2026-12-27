@@ -40,6 +40,7 @@
        !Array.from(reciterSelect.options).some(o=>o.value===a.reciter))throw Error('بيانات التصدير المحفوظ غير صالحة.');
     // Legacy checkpoints have no textMotion: continue them with the original static style.
     if(j.textMotion!==undefined&&recitationMotionMode(j.textMotion)!==j.textMotion)throw Error('حركة النص في التصدير المحفوظ غير صالحة.');
+    if(j.episodeNumber!==undefined&&(!Number.isSafeInteger(j.episodeNumber)||j.episodeNumber<1||j.episodeNumber>999999))throw Error('رقم التلاوة المحفوظ غير صالح.');
     const rows=j.timeline?.rows;
     if(rows){
       const tl=makeVerseTimeline(rows.map(r=>r.text),rows.map(r=>r.end),a,a.ayahText);
@@ -87,6 +88,8 @@
     if(snapshot!==exportSnapshot()||bg!==bgActiveUrl||contentSafetyError())throw Error('تغيّر المحتوى. أعد المحاولة.');
     if(!archivePermission(item,'video'))return false;
     if(!confirm('تصدير مباشر مع الاستئناف على هذا الجهاز. حجم الفيديو التقريبي '+Math.ceil(expected/1e6)+' م.ب. يحتاج الحفظ المؤقت إلى نحو '+Math.ceil(need/1e6)+' م.ب. إضافية. قد يعاد آخر جزء غير مكتمل. هل تتابع؟'))return false;
+    j.episodeNumber=await reserveRecitationNumber(item);
+    if(snapshot!==exportSnapshot()||bg!==bgActiveUrl||contentSafetyError())throw Error('تغيّر المحتوى. أعد المحاولة.');
     const assets={wav,background};
     await ExportStore.begin(j,assets);
     return j;
@@ -173,7 +176,7 @@
     const file=directMovie(j,blocks,a),x=j.item;
     stop();
     const name='basiirat-recitation-'+x.s+'-'+x.a1+'-'+x.a2+'-'+x.reciter+(x.wide?'-16x9':'')+'.mp4';
-    archiveDownload(file,name,'video',j.platforms,x);
+    archiveDownload(file,name,'video',j.platforms,{...x,episodeNumber:j.episodeNumber});
     const timing=rebuild?'زمن إعادة التجميع':continued?'زمن هذه الجلسة بعد الاستئناف':'زمن التصدير المباشر';
     say(timing+' '+exportElapsed(sessionStart)+' · تم طلب التنزيل. تحقق من الملف ثم احذف النسخة المؤقتة لتحرير المساحة.','ok');
   }
@@ -202,6 +205,7 @@
         const j=saved||await prepare();
         if(j===null){normal=true;return}
         if(!j){say('أُلغي التصدير.');return}
+        if(j.episodeNumber!=null&&await reserveRecitationNumber(j.item)!==j.episodeNumber)throw Error('رقم التلاوة المحفوظ يتعارض مع السجل الحالي؛ لم يتغير الفيديو المحفوظ.');
         await work(j);
       }catch(e){
         const job=await ExportStore.read('job').catch(()=>null);
@@ -209,7 +213,7 @@
         say((paused||e===pauseError?'توقف التصدير.':e.name==='QuotaExceededError'?'المساحة غير كافية.':e.message)+note,paused?'':'err');
       }finally{
         document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',requestPause);
-        pause.hidden=true;wake?.();unlock();exportBusy=false;fallback.hidden=!recitationOnly();
+        pause.hidden=true;wake?.();unlock();exportBusy=false;fallback.hidden=!recitationOnly();updateSEO();
       }
     });
     if(normal&&!document.hidden&&confirm('الترميز المباشر أو مساحة الحفظ غير متاحين. هل تستخدم التسجيل العادي دون استئناف؟'))await renderAndDownload();
