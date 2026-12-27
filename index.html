@@ -903,6 +903,7 @@
     let previewAnimId = null;
     let livePreviewStopFn = null;
     let fetchRevision=0, fetchController=null, fetchBusy=false, verifiedText=null, verifiedRecitation=null, voiceEpisode=null, exportBusy=false, batchBusy=false,xImageBusy=false;
+    let recitationResume=null; // One selection, in-memory verified MP3s only.
 
     const $ = id => document.getElementById(id);
     const presetSelect = $('presetSelect');
@@ -2349,7 +2350,8 @@
       ayahAudioUrl=null;verifiedRecitation=null;localAudioInput.value='';
       audioPlayer.style.display='none';refreshRecitationPauseStatus();
     }
-    function invalidateReference(clearText=true){
+    function invalidateReference(clearText=true,keepRecitationResume=false){
+      if(!keepRecitationResume)recitationResume=null;
       ++fetchRevision;fetchController?.abort();fetchController=null;fetchBusy=false;fetchBtn.disabled=batchBusy||exportBusy;
       stopContentPreview();clearRecitation();verifiedText=null;
       if(clearText)ayahText.value='';
@@ -2694,6 +2696,7 @@
       if(mode===productionMode){$('productionMode').value=mode;return true;}
       if(exportBusy||batchBusy||xImageBusy||fetchBusy||isRecording||voiceBusy||ai03Busy){$('productionMode').value=productionMode;showStatus(fetchStatus,'⚠️ انتظر انتهاء العملية الحالية قبل تغيير نوع المحتوى.','err');return false;}
       stopContentPreview();if(previewAnimId){cancelAnimationFrame(previewAnimId);previewAnimId=null;testAnimBtn.textContent='▶ معاينة سريعة';}
+      recitationResume=null;
       productionMode=mode;$('productionMode').value=mode;syncRecitationFormat();
       document.body.classList.toggle('onlyVerseUI',recitationOnly());
       $('textStepName').textContent=recitationOnly()?'نص التلاوة':'النص والبصيرة + تسجيل ومُغيّر الصوت';
@@ -2760,7 +2763,7 @@
     }
 
     // Decode one verse at a time. Preserve exact PCM timing without a second full AudioBuffer.
-    async function assembleRecitation(ref,read,ends){
+    async function assembleRecitation(ref,read,ends,onStage=()=>{},remember=()=>{},forget=()=>{}){
       if(ref.a1===ref.a2)return read(ref.a1);
       const ac=new (window.AudioContext||window.webkitAudioContext)();
       let samples=0,channels=0,header;
@@ -2768,15 +2771,22 @@
       try{
         for(let a=ref.a1;a<=ref.a2;a++){
           const blob=await read(a);
-          const buf=await ac.decodeAudioData(await blob.arrayBuffer());
+          onStage(a,'فك صوت');
+          let buf;
+          try{buf=await ac.decodeAudioData(await blob.arrayBuffer());}
+          catch(e){forget(a);throw Error('تعذر فك الملف الصوتي.');}
+          onStage(a,'التحقق من تنسيق صوت');
           if(!channels)channels=buf.numberOfChannels;
-          if(!buf.length||!channels||buf.numberOfChannels!==channels||buf.sampleRate!==ac.sampleRate)
-            throw Error('اختلف تنسيق الصوت بين الآيات. جرّب قارئًا آخر.');
+          if(!buf.length||!channels||buf.numberOfChannels!==channels||buf.sampleRate!==ac.sampleRate){
+            forget(a);throw Error('اختلف تنسيق الصوت بين الآيات. جرّب قارئًا آخر.');
+          }
           samples+=buf.length;
           if(samples*channels*2+44>0xffffffff)throw Error('حجم الصوت يتجاوز سعة ملف WAV.');
+          onStage(a,'تجميع صوت');
           const wav=audioBufferToWavBlob(buf);
           if(!header)header=await wav.slice(0,44).arrayBuffer();
           parts.push(wav.slice(44));ends.push(samples/ac.sampleRate);
+          remember(a,blob);
         }
         const view=new DataView(header),size=samples*channels*2;
         view.setUint32(4,size+36,true);view.setUint32(40,size,true);
@@ -2784,23 +2794,55 @@
       }finally{await ac.close();}
     }
 
+    // A separate deadline per attempt must not abort the whole long-recitation job.
+    async function fetchLongVerse(url,parent,assertCurrent,report,delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
+      for(let attempt=1;attempt<=3;attempt++){
+        assertCurrent();report(attempt);
+        const ctl=new AbortController(),cancel=()=>ctl.abort();
+        parent.addEventListener('abort',cancel,{once:true});
+        if(parent.aborted)cancel();
+        let timedOut=false,retryable=true,reason='تعذر الاتصال بمصدر التلاوة.';
+        const deadline=setTimeout(()=>{timedOut=true;ctl.abort();},90000);
+        try{
+          const res=await fetch(url,{signal:ctl.signal});
+          if(!res.ok){
+            retryable=res.status===408||res.status===429||res.status>=500&&res.status<=599;
+            reason='استجابة مصدر التلاوة HTTP '+res.status+'.';throw Error(reason);
+          }
+          const blob=await res.blob();
+          if(!blob.size){reason='ملف التلاوة فارغ.';throw Error(reason);}
+          assertCurrent();
+          if(timedOut)throw Error('timeout');
+          return blob;
+        }catch(e){
+          assertCurrent();
+          if(timedOut)reason='انتهت مهلة تحميل الآية (90 ثانية).';
+          if(!retryable||attempt===3)throw Error(reason);
+        }finally{clearTimeout(deadline);parent.removeEventListener('abort',cancel);}
+        await delay(attempt*500);
+      }
+    }
+
     async function fetchAyahAndAudio() {
-      if(exportBusy)return false;
+      if(exportBusy||fetchBusy)return false;
       try{tafsirReferencePanel?.sync();}catch(e){}
-      invalidateReference();
+      invalidateReference(true,true);
       const ref=selectedReference();
-      if(!ref){showStatus(fetchStatus,recitationOnly()?'اختر نطاقًا صحيحًا داخل السورة.':'⚠️ اختر نطاقًا صحيحًا لا يتجاوز '+rangeLimit()+' آية، دون اقتطاع تلقائي.','err');return false;}
+      if(!ref){recitationResume=null;showStatus(fetchStatus,recitationOnly()?'اختر نطاقًا صحيحًا داخل السورة.':'⚠️ اختر نطاقًا صحيحًا لا يتجاوز '+rangeLimit()+' آية، دون اقتطاع تلقائي.','err');return false;}
       const {s:sNum,a1,a2,reciter}=ref;
       const rev=fetchRevision, controller=new AbortController();
       fetchController=controller;fetchBusy=true;fetchBtn.disabled=true;
       const current=()=>rev===fetchRevision&&selectedReference()?.key===ref.key&&reciterSelect.value===reciter;
-      const only=recitationOnly();
-      let timer;
+      const only=recitationOnly(),long=only&&a2>a1;
+      if(!long||recitationResume?.key!==ref.key||recitationResume?.reciter!==reciter)recitationResume=long?{key:ref.key,reciter,blobs:new Map(),bytes:0}:null;
+      const resume=recitationResume;
+      let timer,stage='جلب النص',stageVerse=a1;
+      function assertCurrent(){if(!current()||controller.signal.aborted)throw Error('توقف الجلب.');}
+      function progress(a,label){assertCurrent();stage=label;stageVerse=a;showStatus(fetchStatus,label+' '+(a-a1+1)+' / '+(a2-a1+1)+' (الآية '+a+') …','');}
       function requestStep(a,label){
-        if(!current()||controller.signal.aborted)throw Error('توقف الجلب.');
+        progress(a,label);
         clearTimeout(timer);
         timer=setTimeout(()=>controller.abort(),90000);
-        showStatus(fetchStatus,label+' '+(a-a1+1)+' / '+(a2-a1+1)+' …','');
       }
       if(!only)timer=setTimeout(()=>controller.abort(),45000);
       const firstUrl='https://everyayah.com/data/'+reciter+'/'+pad3(sNum)+pad3(a1)+'.mp3';
@@ -2812,7 +2854,15 @@
         if(!current())return false;
         ayahText.value=verifiedAyah;
         verifiedText={key:ref.key,text:ayahText.value,source:'fetched'};
+        if(long)clearTimeout(timer);
+        function forget(a){const old=resume?.blobs.get(a);if(old){resume.blobs.delete(a);resume.bytes-=old.size;}}
+        function remember(a,blob){assertCurrent();if(resume&&!resume.blobs.has(a)&&resume.bytes+blob.size<=64*1024*1024){resume.blobs.set(a,blob);resume.bytes+=blob.size;}}
         async function readVerse(a){
+          if(long){
+            const cached=resume.blobs.get(a);
+            if(cached){progress(a,'استئناف التلاوة من الذاكرة —');return cached;}
+            return fetchLongVerse('https://everyayah.com/data/'+reciter+'/'+pad3(sNum)+pad3(a)+'.mp3',controller.signal,assertCurrent,attempt=>progress(a,'جلب التلاوة'+(attempt>1?' — محاولة '+attempt+' من 3 —':'')));
+          }
           if(only)requestStep(a,'جلب التلاوة');
           const res=await fetch('https://everyayah.com/data/'+reciter+'/'+pad3(sNum)+pad3(a)+'.mp3',{signal:controller.signal});
           if(!res.ok)throw Error('تعذر جلب التلاوة الكاملة');
@@ -2822,24 +2872,31 @@
           return blob;
         }
         let finalBlob;
-        if(only)finalBlob=await assembleRecitation(ref,readVerse,verseBoundaries);
+        if(only)finalBlob=await assembleRecitation(ref,readVerse,verseBoundaries,long?progress:undefined,long?remember:undefined,long?forget:undefined);
         else{
           const blobs=[];
           for(let a=a1;a<=a2;a++)blobs.push(await readVerse(a));
           finalBlob=await mergeAudioBlobs(blobs,verseBoundaries);
         }
+        if(long)progress(a2,'التحقق النهائي من توقيت');
         const verseTimeline=a2>a1?makeVerseTimeline(verseTexts,verseBoundaries,ref,verifiedAyah):null;
         if(!current()||!validText(ref)||controller.signal.aborted)return false;
         ayahAudioUrl=URL.createObjectURL(finalBlob);
         verifiedRecitation={key:ref.key,reciter,source:'fetched',verseTimeline};
         audioPlayer.src=ayahAudioUrl;audioPlayer.style.display='block';
+        if(long)recitationResume=null;
         showStatus(fetchStatus,'✅ تم جلب النص والتلاوة لجميع الآيات المختارة.','ok');
         return true;
       }catch(err){
         if(current()){
           clearRecitation();
           if(!validText(ref)){verifiedText=null;ayahText.value='';}
-          if(only&&a2>a1)showStatus(fetchStatus,'تعذر تجهيز التلاوة كاملة. أعد الجلب أو اختر نطاقًا أقصر. لن تُصدّر تلاوة جزئية.','err');
+          if(long){
+            const msg=String(err?.message||'');
+            const safe=/^(تعذر الاتصال بمصدر التلاوة\.|استجابة مصدر التلاوة HTTP \d{3}\.|ملف التلاوة فارغ\.|انتهت مهلة تحميل الآية \(90 ثانية\)\.|تعذر فك الملف الصوتي\.|اختلف تنسيق الصوت بين الآيات\. جرّب قارئًا آخر\.|حجم الصوت يتجاوز سعة ملف WAV\.|تعذر جلب النص القرآني|استجابة النص ناقصة أو لا تطابق مرجع الآية|نص الآية فارغ)$/;
+            const reason=controller.signal.aborted?'انتهت المهلة أو أُلغي الطلب.':safe.test(msg)?msg:'تعذر إكمال هذه المرحلة.';
+            showStatus(fetchStatus,'تعذر تجهيز التلاوة كاملة — '+stage+'، الآية '+stageVerse+'. '+reason+' أعد الجلب؛ المحفوظ في الذاكرة: '+resume.blobs.size+' آية (ما دمت في الصفحة وبنفس الاختيار). لن تُصدّر تلاوة جزئية.','err');
+          }
           else showStatus(fetchStatus,'⚠️ لم يكتمل الجلب. التصدير موقوف. '+(validText(ref)?'ارفع تلاوة مطابقة لجميع الآيات أو أعد الجلب.':'أعد الجلب أو أكد النص اليدوي بعد مراجعته.'),'err');
         }
         return false;
