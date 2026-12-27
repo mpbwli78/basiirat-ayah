@@ -45,6 +45,8 @@
       const tl=makeVerseTimeline(rows.map(r=>r.text),rows.map(r=>r.end),a,a.ayahText);
       checkVerseDuration(tl,j.samples/j.rate);j.timeline=tl;
     }else if(a.a1!==a.a2||!a.ayahText.trim())throw Error('توقيت الآيات غير متاح.');
+    // Missing map denotes a pre-07 checkpoint; it remains linear or static.
+    if(j.pauseMap!=null&&!pauseMapValid(j.pauseMap,j.timeline,j.samples/j.rate))throw Error('خريطة الوقفات المحفوظة غير صالحة.');
   }
   async function loadBlob(url){
     const response=await fetch(url);if(!response.ok)throw Error('تعذرت قراءة الملف المحلي.');
@@ -64,9 +66,12 @@
       finally{await ac.close()}
     }
     const info=await DirectCodec.inspect(wav),seconds=info.samples/info.rate;
+    const measuredPauseMap=await ensureRecitationPauseClock();
+    const pauseMap=measuredPauseMap&&pauseMapValid(measuredPauseMap,activeVerseTimeline(),seconds)?measuredPauseMap:null;
+    if(measuredPauseMap&&!pauseMap){$('recitationPauseStatus').textContent='مدة ملف التصدير تختلف عن التحليل؛ التقدم زمني تقديري.';}
     const j={...info,item,width:profile.width,height:profile.height,platforms:profile.platforms,
       motion24:kind==='video'&&['builtin:river','builtin:sun'].includes(bgActiveLibraryId),
-      timeline:activeVerseTimeline(),textMotion:recitationMotionMode(recitationMotionSelect.value),showVerseCounter:true,version:1,reader:ai03Reader(),label:getRefString(),kind,
+      timeline:activeVerseTimeline(),textMotion:recitationMotionMode(recitationMotionSelect.value),pauseMap,showVerseCounter:true,version:1,reader:ai03Reader(),label:getRefString(),kind,
       scene:resolvedBackground(),theme:currentTheme,brand:brandFooterInput.value,cinema:cinemaStyleSelect.value,
       wave:waveToggle.checked,size:Number(ayahSizeSlider.value)||54,audio:false,next:0};
     validate(j);
