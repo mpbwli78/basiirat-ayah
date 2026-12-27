@@ -598,6 +598,16 @@
       </div>
 
       </div>
+      <div id="recitationMotionBox" hidden>
+        <label for="recitationMotionSelect">حركة نص التلاوة</label>
+        <select id="recitationMotionSelect">
+          <option value="reveal">ظهور الكلمات مع النطق (توقيت تقديري)</option>
+          <option value="karaoke">تلوين الكلمات مع عرض النص كاملاً</option>
+          <option value="lines">ظهور السطور التدريجي الموزون مع التلاوة</option>
+          <option value="static" selected>ثابت كلاسيكي (الآية كاملة)</option>
+        </select>
+        <small style="display:block;color:var(--muted);margin:6px 0">الانتقال بين الآيات حسب توقيت التلاوة، وحركة الكلمات والسطور تقديرية داخل الآية وليست توقيتًا موثقًا لكل كلمة. المعاينة مع الصوت أدق من المعاينة السريعة.</small>
+      </div>
       <label>لون الخلفية المتحركة</label>
       <div class="themes">
         <button type="button" class="theme-btn active" data-theme="night" style="background:linear-gradient(180deg,#0f172a,#1e3a8a);">ليل هادئ</button>
@@ -900,6 +910,7 @@
     const recStatus = $('recStatus');
 
     const textAnimSelect = $('textAnimSelect');
+    const recitationMotionSelect = $('recitationMotionSelect');
     const syncOffsetSlider = $('syncOffsetSlider');
     const syncOffsetVal = $('syncOffsetVal');
     const energySyncToggle = $('energySyncToggle');
@@ -948,6 +959,7 @@
           document.querySelectorAll('.theme-btn').forEach(b => b.classList.toggle('active', b.dataset.theme === currentTheme));
         }
         textAnimSelect.value = saved.vis02TextMode === true && ['reveal','karaoke','lines','static'].includes(saved.textAnim) ? saved.textAnim : 'reveal';
+        recitationMotionSelect.value = recitationMotionMode(saved.recitationMotion);
         if (saved.bgMotion && Array.from(bgMotionSelect.options).some(o=>o.value===saved.bgMotion)) bgMotionSelect.value = saved.bgMotion;
         cinemaStyleSelect.value = saved.cinemaStyle === 'classic' ? 'classic' : 'cinema';
         if (saved.ayahSize) { ayahSizeSlider.value = saved.ayahSize; ayahSizeVal.textContent = saved.ayahSize; }
@@ -971,6 +983,7 @@
           exportPlatforms: selectedPlatforms(), metadataPlatform:metadataPlatform.value,
           theme: currentTheme,
           textAnim: textAnimSelect.value,
+          recitationMotion:recitationMotionMode(recitationMotionSelect.value),
           vis01: true,
           vis02TextMode: true,
           bgMotion: bgMotionSelect.value,
@@ -2244,7 +2257,21 @@
       if(!recitationOnly()&&rawInsightBlob&&!processedInsightUrl)return 'تعذر تجهيز صوت البصيرة؛ عالج الصوت أو احذفه.';
       return '';
     }
-    function exportSnapshot(){return JSON.stringify([productionMode,wideRecitation(),selectedReference(),ayahText.value,insightText.value,currentTitleHook,ayahAudioUrl,processedInsightUrl,voiceEpisode]);}
+    // RECITATION-06: use the existing visual modes, with a per-verse media clock.
+    // No measured word timings: progress inside each verified verse is an estimate.
+    function recitationMotionMode(value){return ['reveal','karaoke','lines','static'].includes(value)?value:'static';}
+    function recitationMotionState(value,time,row,singleDuration){
+      const mode=recitationMotionMode(value);
+      if(mode==='static'||!Number.isFinite(time))return {mode:'static',progress:1};
+      const start=row?row.start:0,end=row?row.end:singleDuration;
+      if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start)return {mode:'static',progress:1};
+      return {mode,progress:Math.max(0,Math.min(1,(time-start)/(end-start)))};
+    }
+    function recitationSingleDuration(){
+      const ref=selectedReference();
+      return ref&&ref.a1===ref.a2&&validText(ref)&&verifiedRecitation?.key===ref.key&&verifiedRecitation.reciter===ref.reciter&&ayahAudioUrl&&audioPlayer.src===ayahAudioUrl?audioPlayer.duration:NaN;
+    }
+    function exportSnapshot(){return JSON.stringify([productionMode,wideRecitation(),selectedReference(),ayahText.value,insightText.value,currentTitleHook,ayahAudioUrl,processedInsightUrl,voiceEpisode,...(recitationOnly()?[recitationMotionMode(recitationMotionSelect.value)]:[])]);}
     function syncRecitationFormat(){
       paintInsightVideo();
       const wide=wideRecitation();
@@ -2388,6 +2415,7 @@
       $('normalExport').hidden=!only;
       $('recitationModeHint').style.display=only?'block':'none';
       $('recitationDivisionBox').hidden=!only;
+      $('recitationMotionBox').hidden=!only;
       $('recitationDivisionType').value='manual';renderRecitationDivision();
       $('recitationMergeLink').style.display=only?'block':'none';
       $('xInsightPanel').style.display=only?'none':'';
@@ -2561,6 +2589,14 @@
         savePrefs();
         drawFrame(0, 0.25, 'both', 1.0, 1.0);
       });
+    });
+
+    recitationMotionSelect.addEventListener('change',()=>{
+      if(!recitationOnly()||exportBusy||batchBusy)return;
+      recitationMotionSelect.value=recitationMotionMode(recitationMotionSelect.value);
+      stopContentPreview();
+      if(previewAnimId){cancelAnimationFrame(previewAnimId);previewAnimId=null;testAnimBtn.textContent='▶ معاينة سريعة';}
+      savePrefs();drawFrame(0,.25,'both',1,1);
     });
 
     syncOffsetSlider.addEventListener('input', () => {
@@ -3393,12 +3429,14 @@
       c.restore();return true;
     }
 
-    function drawFrame(t, audioLevel = 0.2, activePhase = 'both', ayahProg = 1.0, insightProg = 1.0, verseTime = 0, job=null,
+    function drawFrame(t, audioLevel = 0.2, activePhase = 'both', ayahProg = 1.0, insightProg = 1.0, verseTime = null, job=null,
       canvas=job?.canvas||$('videoCanvas'),ctx=job?.ctx||canvas.getContext('2d')) {
       const only=!!job||recitationOnly();if(only)activePhase='ayah';
       const timeline=job?job.timeline:only?activeVerseTimeline():null;
-      const row=verseAtTime(timeline,verseTime);
-      const page=job?{text:row?row.text:job.item.ayahText,progress:row?Math.max(0,Math.min(1,(verseTime-row.start)/(row.end-row.start))):1}:only?recitationPage(verseTime,row):null;
+      const playhead=Number.isFinite(verseTime)?verseTime:0;
+      const row=verseAtTime(timeline,playhead);
+      const page=job?{text:row?row.text:job.item.ayahText,progress:row?Math.max(0,Math.min(1,(playhead-row.start)/(row.end-row.start))):1}:only?recitationPage(playhead,row):null;
+      const motion=only?recitationMotionState(job?job.textMotion:recitationMotionSelect.value,verseTime,row,job?(job.item.a1===job.item.a2?job.samples/job.rate:NaN):recitationSingleDuration()):null;
       const displayAyah=only?page.text:ayahText.value.trim();
       if(only)ayahProg=page.progress;
       const W = canvas.width, H = canvas.height;
@@ -3515,12 +3553,12 @@
       ctx.fillText((job?.brand??brandFooterInput.value).trim() || '۞  بَصِيرَةُ آيَة  ۞', centerX, curY + 28, innerMaxW);
       curY += headerH;
 
-      const animMode = only?'static':textAnimSelect.value;
+      const animMode = only?motion.mode:textAnimSelect.value;
       if(only){const refTop=cardY+totalCardH-padV-108-((job?.wave??waveToggle.checked)?70:0)-refH;curY+=Math.max(0,(refTop-curY-a.height)/2);}
       const isAyahActive = (activePhase === 'ayah' || activePhase === 'both');
       drawAnimatedArabicLines(
         ctx, ayahLinesData, centerX, curY, ayahLineH, ayahFontSize, ayahFontStr,
-        animMode, ayahProg, only?'#fde047':'#ffffff', '#fde047', isAyahActive
+        animMode, only?motion.progress:ayahProg, only&&animMode==='static'?'#fde047':'#ffffff', '#fde047', isAyahActive
       );
       curY += ayahLinesData.lines.length * ayahLineH;
       if(only)curY=cardY+totalCardH-padV-108-((job?.wave??waveToggle.checked)?70:0)-refH;
@@ -3595,7 +3633,7 @@
       function step(now) {
         const el = (now - t0) / 1000;
         if (el < 3.5) {
-          drawFrame(el, 0.45, 'ayah', el / 3.5, 0);
+          drawFrame(el, 0.45, 'ayah', el / 3.5, 0,recitationOnly()?el:null);
           previewAnimId = requestAnimationFrame(step);
         } else if (!recitationOnly() && el < 7.0) {
           drawFrame(el, 0.45, 'insight', 1.0, (el - 3.5) / 3.5);
@@ -3737,7 +3775,7 @@
       panel.hidden=false;
       livePreviewStopFn = cleanup;
 
-      if (revealMode||versePreview) drawFrame(0, 0, 'ayah', 0, 0);
+      if (revealMode||versePreview) drawFrame(0, 0, 'ayah', 0, 0,versePreview?0:null);
       audioPlayer.pause();
       playMedia(aEl);
 
@@ -4149,7 +4187,7 @@
         };
         const recordingDone = new Promise(resolve => { recorder.onstop = resolve; recorder.onerror=e=>{playbackError=e.error||Error('تعذر تسجيل الفيديو');resolve();}; });
 
-        if (!openingCover&&(revealMode||recOnly)) drawFrame(0, 0, 'ayah', 0, 0);
+        if (!openingCover&&(revealMode||recOnly)) drawFrame(0, 0, 'ayah', 0, 0,recOnly?0:null);
         if(document.hidden)throw Error('افتح التطبيق وأبقِ الصفحة ظاهرة أثناء إنتاج الفيديو.');
         document.addEventListener('visibilitychange',recordingVisibilityChanged);
         window.addEventListener('pagehide',interruptRecording);
@@ -5144,6 +5182,6 @@
   <script src="./direct-mp4.js"></script>
   <script src="./codec.js"></script>
   <script src="./checkpoint.js"></script>
-  <script src="./recitation-export.js?v=timing1"></script>
+  <script src="./recitation-export.js?v=motion1"></script>
 </body>
 </html>
