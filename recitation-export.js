@@ -38,6 +38,8 @@
        !Number.isInteger(j.next)||j.next<0||j.next>j.frames||(j.next!==j.frames&&j.next%DirectCodec.block)||
        j.width!==(a.wide?1920:1080)||j.height!==(a.wide?1080:1920)||
        !Array.from(reciterSelect.options).some(o=>o.value===a.reciter))throw Error('بيانات التصدير المحفوظ غير صالحة.');
+    // Legacy checkpoints have no textMotion: continue them with the original static style.
+    if(j.textMotion!==undefined&&recitationMotionMode(j.textMotion)!==j.textMotion)throw Error('حركة النص في التصدير المحفوظ غير صالحة.');
     const rows=j.timeline?.rows;
     if(rows){
       const tl=makeVerseTimeline(rows.map(r=>r.text),rows.map(r=>r.end),a,a.ayahText);
@@ -64,7 +66,7 @@
     const info=await DirectCodec.inspect(wav),seconds=info.samples/info.rate;
     const j={...info,item,width:profile.width,height:profile.height,platforms:profile.platforms,
       motion24:kind==='video'&&['builtin:river','builtin:sun'].includes(bgActiveLibraryId),
-      timeline:activeVerseTimeline(),showVerseCounter:true,version:1,reader:ai03Reader(),label:getRefString(),kind,
+      timeline:activeVerseTimeline(),textMotion:recitationMotionMode(recitationMotionSelect.value),showVerseCounter:true,version:1,reader:ai03Reader(),label:getRefString(),kind,
       scene:resolvedBackground(),theme:currentTheme,brand:brandFooterInput.value,cinema:cinemaStyleSelect.value,
       wave:waveToggle.checked,size:Number(ayahSizeSlider.value)||54,audio:false,next:0};
     validate(j);
