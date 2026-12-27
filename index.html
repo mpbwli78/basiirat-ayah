@@ -668,20 +668,48 @@
 
       <details id="bgLibrary" style="margin:10px 0;padding:10px;border:1px solid var(--border);border-radius:12px">
         <summary style="cursor:pointer;color:var(--gold);font-weight:700">🎞️ مكتبة الخلفيات المتحركة <span id="bgLibraryCount"></span></summary>
-        <p style="font-size:13px">خلفيتان جاهزتان · يُحمّل الفيديو عند اختياره فقط</p>
+        <p style="font-size:13px"><span id="builtinMotionCount">6</span> خلفيات جاهزة · يُحمّل الفيديو عند اختياره فقط</p>
         <div id="motionCards" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;text-align:center"><div>
-          <button type="button" class="btn btn-outline" data-motion="river" aria-pressed="false" style="display:grid;gap:4px;padding:6px;width:100%;justify-items:center">
+          <button type="button" class="btn btn-outline" data-motion="river" data-bytes="1149782" data-motion24="true" aria-pressed="false" style="display:grid;gap:4px;padding:6px;width:100%;justify-items:center">
             <img loading="lazy" alt="" src="./assets/motion/river.webp" style="width:100%;height:115px;object-fit:cover;border-radius:8px">
             <span>شلال الغابة</span><small>1.15 م.ب</small>
           </button>
           <a dir="ltr" style="font-size:12px;color:var(--muted)" target="_blank" rel="noopener noreferrer" href="https://commons.wikimedia.org/wiki/File:Spodnji_Martuljkov_slap.webm">Bojan Marušič · CC0</a>
         </div>
 <div>
-          <button type="button" class="btn btn-outline" data-motion="sun" aria-pressed="false" style="display:grid;gap:4px;padding:6px;width:100%;justify-items:center">
+          <button type="button" class="btn btn-outline" data-motion="sun" data-bytes="660916" data-motion24="true" aria-pressed="false" style="display:grid;gap:4px;padding:6px;width:100%;justify-items:center">
             <img loading="lazy" alt="" src="./assets/motion/sun.webp" style="width:100%;height:115px;object-fit:cover;border-radius:8px">
             <span>غيوم الغروب</span><small>0.66 م.ب</small>
           </button>
           <a dir="ltr" style="font-size:12px;color:var(--muted)" target="_blank" rel="noopener noreferrer" href="https://commons.wikimedia.org/wiki/File:Sunset_timelapse_on_the_beach_in_Libreville,_Gabon.webm">In Old News · CC0</a>
+        </div>
+<div>
+          <button type="button" class="btn btn-outline" data-motion="sea" data-bytes="950975" data-motion24="true" aria-pressed="false" style="display:grid;gap:4px;padding:6px;width:100%;justify-items:center">
+            <img loading="lazy" alt="" src="./assets/motion/sea.webp" style="width:100%;height:115px;object-fit:cover;border-radius:8px">
+            <span>أمواج البحر</span><small>0.95 م.ب</small>
+          </button>
+          <a dir="ltr" style="font-size:12px;color:var(--muted)" target="_blank" rel="noopener noreferrer" href="https://www.pexels.com/video/ocean-waves-856204/">Pixabay · CC0</a>
+        </div>
+<div>
+          <button type="button" class="btn btn-outline" data-motion="rain" data-bytes="942971" data-motion24="true" aria-pressed="false" style="display:grid;gap:4px;padding:6px;width:100%;justify-items:center">
+            <img loading="lazy" alt="" src="./assets/motion/rain.webp" style="width:100%;height:115px;object-fit:cover;border-radius:8px">
+            <span>المطر الهادئ</span><small>0.94 م.ب</small>
+          </button>
+          <a dir="ltr" style="font-size:12px;color:var(--muted)" target="_blank" rel="noopener noreferrer" href="https://www.pexels.com/video/raindrops-pouring-856960/">Pixabay · CC0</a>
+        </div>
+<div>
+          <button type="button" class="btn btn-outline" data-motion="cloud" data-bytes="596525" data-motion24="true" aria-pressed="false" style="display:grid;gap:4px;padding:6px;width:100%;justify-items:center">
+            <img loading="lazy" alt="" src="./assets/motion/cloud.webp" style="width:100%;height:115px;object-fit:cover;border-radius:8px">
+            <span>سحب فوق الجبال</span><small>0.60 م.ب</small>
+          </button>
+          <a dir="ltr" style="font-size:12px;color:var(--muted)" target="_blank" rel="noopener noreferrer" href="https://www.pexels.com/video/mountain-view-855345/">Pixabay · CC0</a>
+        </div>
+<div>
+          <button type="button" class="btn btn-outline" data-motion="night" data-bytes="929383" data-motion24="true" aria-pressed="false" style="display:grid;gap:4px;padding:6px;width:100%;justify-items:center">
+            <img loading="lazy" alt="" src="./assets/motion/night.webp" style="width:100%;height:115px;object-fit:cover;border-radius:8px">
+            <span>سماء ليلية ونجوم</span><small>0.93 م.ب</small>
+          </button>
+          <a dir="ltr" style="font-size:12px;color:var(--muted)" target="_blank" rel="noopener noreferrer" href="https://commons.wikimedia.org/wiki/File:Night_Sky_Timelapse_(30549248476).webm">NPS / Brad Sutton · Public domain</a>
         </div></div>
         <strong>مكتبتي على الجهاز</strong>
         <small style="display:block;color:var(--muted);margin:8px 0">أضف فيديوهاتك مرة واحدة واختر منها عند الإنتاج. تحفظ على هذا المتصفح فقط؛ احتفظ بالأصول في هاتفك. لا تُرفع إلى الإنترنت ولا تدخل في النسخة الاحتياطية للحلقات.</small>
@@ -2967,7 +2995,7 @@
     function bgRenderLibrary(){
       markMotion();
       bgLibraryList.replaceChildren();
-      $('bgLibraryCount').textContent='('+(2+bgLibraryRows.length)+')';
+      $('bgLibraryCount').textContent='('+(motionPicks.length+bgLibraryRows.length)+')';
       if(!bgLibraryRows.length){
         const empty=document.createElement('small');empty.textContent='لم تضف فيديوهات من هاتفك بعد.';bgLibraryList.append(empty);return;
       }
@@ -3008,6 +3036,10 @@
       finally{bgLibraryBusy=false;}
     }
     const motionPicks=document.querySelectorAll('#motionCards [data-motion]');
+    const motionCatalog=new Map(Array.from(motionPicks,btn=>[btn.dataset.motion,Object.freeze({bytes:Number(btn.dataset.bytes),motion24:btn.dataset.motion24==='true'})]));
+    $('builtinMotionCount').textContent=String(motionCatalog.size);
+    function builtinMotion24(id){return typeof id==='string'&&id.startsWith('builtin:')&&motionCatalog.get(id.slice(8))?.motion24===true;}
+
     function markMotion(){
       for(const btn of motionPicks){
         const active=bgActiveLibraryId==='builtin:'+btn.dataset.motion;
@@ -3016,7 +3048,8 @@
       }
     }
     for(const btn of motionPicks)btn.addEventListener('click',()=>bgAction(async()=>{
-      const key=btn.dataset.motion,id='builtin:'+key;
+      const key=btn.dataset.motion,id='builtin:'+key,asset=motionCatalog.get(key);
+      if(!asset||!Number.isSafeInteger(asset.bytes)||asset.bytes<=0)throw Error('بيانات الخلفية غير صالحة.');
       if(bgActiveLibraryId===id){bgNote('هذه الخلفية محددة بالفعل.','ok');return;}
       const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);
       bgNote('جارٍ تحميل الخلفية…');
@@ -3025,7 +3058,7 @@
         const res=await fetch('./assets/motion/'+key+'.mp4',{signal:controller.signal});
         if(!res.ok)throw Error();
         clip=await res.blob();
-        if(clip.size!==(key==='river'?1149782:660916))throw Error();
+        if(clip.size!==asset.bytes)throw Error();
       }catch{throw Error('تعذّر تحميل الخلفية كاملة. تحقق من الاتصال وأعد المحاولة.');}
       finally{clearTimeout(timer);}
       await bgUseVideo(clip,id);
@@ -5469,6 +5502,6 @@
   <script src="./direct-mp4.js"></script>
   <script src="./codec.js"></script>
   <script src="./checkpoint.js"></script>
-  <script src="./recitation-export.js?v=number1"></script>
+  <script src="./recitation-export.js?v=motion16"></script>
 </body>
 </html>

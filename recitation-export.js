@@ -71,7 +71,7 @@
     const pauseMap=measuredPauseMap&&pauseMapValid(measuredPauseMap,activeVerseTimeline(),seconds)?measuredPauseMap:null;
     if(measuredPauseMap&&!pauseMap){$('recitationPauseStatus').textContent='مدة ملف التصدير تختلف عن التحليل؛ التقدم زمني تقديري.';}
     const j={...info,item,width:profile.width,height:profile.height,platforms:profile.platforms,
-      motion24:kind==='video'&&['builtin:river','builtin:sun'].includes(bgActiveLibraryId),
+      motion24:kind==='video'&&builtinMotion24(bgActiveLibraryId),
       timeline:activeVerseTimeline(),textMotion:recitationMotionMode(recitationMotionSelect.value),pauseMap,showVerseCounter:true,version:1,reader:ai03Reader(),label:getRefString(),kind,
       scene:resolvedBackground(),theme:currentTheme,brand:brandFooterInput.value,cinema:cinemaStyleSelect.value,
       wave:waveToggle.checked,size:Number(ayahSizeSlider.value)||54,audio:false,next:0};
