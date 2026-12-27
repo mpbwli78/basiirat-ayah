@@ -399,6 +399,19 @@
       <label for="productionMode">نوع المحتوى</label>
       <select id="productionMode"><option value="insight" selected>تلاوة مع البصيرة</option><option value="recitation">تلاوة القرآن فقط</option></select>
       <small id="recitationModeHint" style="display:none;color:var(--muted);margin:6px 0">تلاوة فقط: النص القرآني واسم القارئ وهوية القناة، دون بصيرة أو تفسير. عرض آية واحدة كاملة ثم التالية حسب توقيت التلاوة المجلوبة، دون تخمين. الإنتاج الفردي فقط، اختر أي نطاق داخل السورة. التصدير بصيغة MP4 حسب سعة الجهاز ووضوح النص. راجع النص والتلاوة قبل التصدير.</small>
+      <div id="recitationDivisionBox" hidden style="margin:10px 0">
+        <label for="recitationDivisionType">تقسيم التلاوة</label>
+        <select id="recitationDivisionType">
+          <option value="manual">نطاق يدوي</option><option value="quarter">ربع حزب</option><option value="half">نصف حزب</option><option value="hizb">حزب كامل</option><option value="surah">سورة كاملة</option>
+        </select>
+        <div id="recitationDivisionNumberBox" hidden>
+          <label id="recitationDivisionNumberLabel" for="recitationDivisionNumber">رقم التقسيم</label>
+          <input id="recitationDivisionNumber" type="number" min="1" max="240" step="1" value="1"/>
+        </div>
+        <small id="recitationDivisionStatus" role="status" style="display:block;color:var(--muted);margin:6px 0"></small>
+        <div id="recitationDivisionSegments" class="queue-list"></div>
+        <small id="recitationDivisionSource" hidden style="color:var(--muted)">حدود الأرباع: <a href="https://tanzil.net/docs/quran_metadata" target="_blank" rel="noopener noreferrer">Tanzil</a> — CC BY.</small>
+      </div>
       <label>القارئ (قراء مختارون لتقليل مطالبات Content ID)</label>
       <select id="reciterSelect">
         <option value="Ghamadi_40kbps">سعد الغامدي (هادئ — قليل المطالبات)</option>
@@ -1680,6 +1693,7 @@
       ayahTo.value = item.a2;
       currentTitleHook = item.hook;
       insightText.value = item.ins;
+      if(recitationOnly()){$('recitationDivisionType').value='manual';renderRecitationDivision();}
       if(bgMotionSelect.value==='auto-photo') drawFrame(0,0.25,'both',1,1);
       return await fetchAyahAndAudio();
     }
@@ -2252,6 +2266,113 @@
       if(exportBusy||batchBusy){$('recitationFormat').value=canvas.width>canvas.height?'wide':'vertical';return;}
       syncRecitationFormat();drawFrame(0,.25,'both',1,1);updateSEO();
     });
+    // RECITATION-04: Quran metadata, Tanzil.info (C) 2008–2009, CC BY, v1.0.
+    // Numeric quarter starts only; copied from myquranapp/quran-data/quran-data.xml
+    // blob ef53c5df61d52b565e5a952316209971e67bb191. No Quran text or audio is changed.
+    const RECITATION_QUARTER_STARTS=[
+      [1,1],[2,26],[2,44],[2,60],[2,75],[2,92],[2,106],[2,124],[2,142],[2,158],[2,177],[2,189],
+      [2,203],[2,219],[2,233],[2,243],[2,253],[2,263],[2,272],[2,283],[3,15],[3,33],[3,52],[3,75],
+      [3,93],[3,113],[3,133],[3,153],[3,171],[3,186],[4,1],[4,12],[4,24],[4,36],[4,58],[4,74],
+      [4,88],[4,100],[4,114],[4,135],[4,148],[4,163],[5,1],[5,12],[5,27],[5,41],[5,51],[5,67],
+      [5,82],[5,97],[5,109],[6,13],[6,36],[6,59],[6,74],[6,95],[6,111],[6,127],[6,141],[6,151],
+      [7,1],[7,31],[7,47],[7,65],[7,88],[7,117],[7,142],[7,156],[7,171],[7,189],[8,1],[8,22],
+      [8,41],[8,61],[9,1],[9,19],[9,34],[9,46],[9,60],[9,75],[9,93],[9,111],[9,122],[10,11],
+      [10,26],[10,53],[10,71],[10,90],[11,6],[11,24],[11,41],[11,61],[11,84],[11,108],[12,7],[12,30],
+      [12,53],[12,77],[12,101],[13,5],[13,19],[13,35],[14,10],[14,28],[15,1],[15,50],[16,1],[16,30],
+      [16,51],[16,75],[16,90],[16,111],[17,1],[17,23],[17,50],[17,70],[17,99],[18,17],[18,32],[18,51],
+      [18,75],[18,99],[19,22],[19,59],[20,1],[20,55],[20,83],[20,111],[21,1],[21,29],[21,51],[21,83],
+      [22,1],[22,19],[22,38],[22,60],[23,1],[23,36],[23,75],[24,1],[24,21],[24,35],[24,53],[25,1],
+      [25,21],[25,53],[26,1],[26,52],[26,111],[26,181],[27,1],[27,27],[27,56],[27,82],[28,12],[28,29],
+      [28,51],[28,76],[29,1],[29,26],[29,46],[30,1],[30,31],[30,54],[31,22],[32,11],[33,1],[33,18],
+      [33,31],[33,51],[33,60],[34,10],[34,24],[34,46],[35,15],[35,41],[36,28],[36,60],[37,22],[37,83],
+      [37,145],[38,21],[38,52],[39,8],[39,32],[39,53],[40,1],[40,21],[40,41],[40,66],[41,9],[41,25],
+      [41,47],[42,13],[42,27],[42,51],[43,24],[43,57],[44,17],[45,12],[46,1],[46,21],[47,10],[47,33],
+      [48,18],[49,1],[49,14],[50,27],[51,31],[52,24],[53,26],[54,9],[55,1],[56,1],[56,75],[57,16],
+      [58,1],[58,14],[59,11],[60,7],[62,1],[63,4],[65,1],[66,1],[67,1],[68,1],[69,1],[70,19],
+      [72,1],[73,20],[75,1],[76,19],[78,1],[80,1],[82,1],[84,1],[87,1],[90,1],[94,1],[100,9]
+    ];
+    const DIVISION_WIDTHS=Object.freeze({quarter:1,half:2,hizb:4});
+    const DIVISION_NAMES=Object.freeze({quarter:'ربع الحزب',half:'نصف الحزب',hizb:'الحزب'});
+    function divisionIndex(){
+      const offsets=[0];
+      for(const row of SURAHS)offsets.push(offsets[offsets.length-1]+row[1]);
+      const total=offsets[offsets.length-1];
+      const starts=RECITATION_QUARTER_STARTS.map(([s,a])=>validProductionRange(s,a,a,true)?offsets[s-1]+a:NaN);
+      if(SURAHS.length!==114||total!==6236||starts.length!==240||starts[0]!==1||starts.some((n,i)=>!Number.isInteger(n)||n>total||(i>0&&n<=starts[i-1])))return null;
+      return {offsets,total,starts};
+    }
+    function recitationDivisionPlan(type,number,surah){
+      if(type==='surah')return validProductionRange(surah,1,SURAHS[surah-1]?.[1],true)?[{s:surah,a1:1,a2:SURAHS[surah-1][1]}]:null;
+      if(!Object.hasOwn(DIVISION_WIDTHS,type))return null;
+      const width=DIVISION_WIDTHS[type],index=divisionIndex();
+      if(!index||!Number.isInteger(number)||number<1||number>240/width)return null;
+      const {offsets,total,starts}=index;
+      const first=(number-1)*width,begin=starts[first],end=(starts[first+width]??(total+1))-1;
+      const segments=[];
+      for(let s=1;s<=SURAHS.length;s++){
+        const from=Math.max(begin,offsets[s-1]+1),to=Math.min(end,offsets[s]);
+        if(from<=to)segments.push({s,a1:from-offsets[s-1],a2:to-offsets[s-1]});
+      }
+      return segments.length?segments:null;
+    }
+    function divisionNumberAt(type,s,a){
+      const index=divisionIndex(),width=DIVISION_WIDTHS[type];
+      if(!index||!width||!validProductionRange(s,a,a,true))return 1;
+      const verse=index.offsets[s-1]+a;
+      let i=0;while(i+1<index.starts.length&&index.starts[i+1]<=verse)i++;
+      return Math.floor(i/width)+1;
+    }
+    function currentDivisionPlan(){
+      return recitationDivisionPlan($('recitationDivisionType').value,Number($('recitationDivisionNumber').value),Number(surahSelect.value));
+    }
+    function applyRecitationDivisionSegment(segment){
+      if(!recitationOnly()||exportBusy||batchBusy||xImageBusy||fetchBusy||isRecording||voiceBusy||ai03Busy){
+        showStatus(fetchStatus,'⚠️ انتظر انتهاء العملية الحالية قبل تحديد المقطع.','err');return false;
+      }
+      if(!currentDivisionPlan()?.some(row=>row.s===segment.s&&row.a1===segment.a1&&row.a2===segment.a2))return false;
+      const {s,a1,a2}=segment;
+      if(!validProductionRange(s,a1,a2,true))return false;
+      const ref=selectedReference();
+      if(!ref||ref.s!==s||ref.a1!==a1||ref.a2!==a2){
+        invalidateReference();
+        if(previewAnimId){cancelAnimationFrame(previewAnimId);previewAnimId=null;testAnimBtn.textContent='▶ معاينة سريعة';}
+        surahSelect.value=String(s);ayahFrom.max=ayahTo.max=SURAHS[s-1][1];
+        ayahFrom.value=String(a1);ayahTo.value=String(a2);presetSelect.value='';
+        currentTitleHook='رسالة قرآنية تلامس قلبك ✨';
+        drawFrame(0,.25,'both',1,1);updateSEO();
+      }
+      showStatus(fetchStatus,'تم تحديد سورة '+SURAHS[s-1][0]+' ('+a1+'–'+a2+'). اضغط جلب الآيات والتلاوة عند الحاجة.','ok');
+      return true;
+    }
+    function renderRecitationDivision(){
+      const type=$('recitationDivisionType').value,number=$('recitationDivisionNumber'),list=$('recitationDivisionSegments'),status=$('recitationDivisionStatus');
+      const numbered=Object.hasOwn(DIVISION_WIDTHS,type);
+      $('recitationDivisionNumberBox').hidden=!numbered;
+      $('recitationDivisionSource').hidden=!numbered;
+      list.replaceChildren();status.textContent='';
+      if(type==='manual'||!recitationOnly())return;
+      if(numbered){
+        number.max=String(240/DIVISION_WIDTHS[type]);
+        $('recitationDivisionNumberLabel').textContent='رقم '+DIVISION_NAMES[type]+' في المصحف (1–'+number.max+')';
+      }
+      const segments=currentDivisionPlan();
+      if(!segments){status.textContent='أدخل رقمًا صحيحًا ضمن النطاق الموضّح.';return;}
+      status.textContent=segments.length>1?'هذا التقسيم يعبر حدود السور: اختر المقاطع بالترتيب، كل مقطع يُنتج منفردًا.':'اختر المقطع لتحديد نطاق الآيات دون بدء الجلب أو التصدير.';
+      for(const [i,segment] of segments.entries()){
+        const button=document.createElement('button');
+        button.type='button';button.className='btn btn-outline';
+        button.textContent=(segments.length>1?(i+1)+'. ':'')+SURAHS[segment.s-1][0]+' ('+segment.a1+'–'+segment.a2+') — تحديد';
+        button.addEventListener('click',()=>applyRecitationDivisionSegment(segment));
+        list.appendChild(button);
+      }
+    }
+    $('recitationDivisionType').addEventListener('change',()=>{
+      const type=$('recitationDivisionType').value;
+      if(Object.hasOwn(DIVISION_WIDTHS,type))$('recitationDivisionNumber').value=String(divisionNumberAt(type,Number(surahSelect.value),Number(ayahFrom.value)));
+      renderRecitationDivision();
+    });
+    $('recitationDivisionNumber').addEventListener('input',renderRecitationDivision);
+    surahSelect.addEventListener('change',()=>{if(recitationOnly()&&$('recitationDivisionType').value==='surah')renderRecitationDivision();});
     function setProductionMode(mode){
       if(!['insight','recitation'].includes(mode))return false;
       if(mode===productionMode){$('productionMode').value=mode;return true;}
@@ -2266,6 +2387,8 @@
       $('insightModePanel').style.display=only?'none':'';
       $('normalExport').hidden=!only;
       $('recitationModeHint').style.display=only?'block':'none';
+      $('recitationDivisionBox').hidden=!only;
+      $('recitationDivisionType').value='manual';renderRecitationDivision();
       $('recitationMergeLink').style.display=only?'block':'none';
       $('xInsightPanel').style.display=only?'none':'';
       metadataPlatform.querySelector('option[value="x"]').disabled=only;
