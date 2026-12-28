@@ -1,0 +1,19 @@
+// RETENTION-01: timing and integration checks, synthetic content only.
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const html=fs.readFileSync(process.argv[2]||path.join(__dirname,'..','index.html'),'utf8');
+function section(a,b){const i=html.indexOf(a),j=html.indexOf(b,i);assert(i>=0&&j>i);return html.slice(i,j);}
+const source=section('    function silentReadingDuration','    function durationLabel')+section('    function startBufferedClips','    function startRecordingSilence');
+const field={value:'standard'},api=new Function('$','pauseGapSlider','insightText',source+';return {coverOpeningMode,coverOpeningTarget,coverOpeningLead,recordingTimes,startBufferedClips};')(()=>field,{value:0.6},{value:'نص تجريبي'});
+let passed=0;
+function check(n,fn){fn();passed++;console.log('PASS '+n);}
+const eq=(a,b)=>assert(Math.abs(a-b)<1e-8, a+' != '+b);
+check('default mode remains standard; unknown sanitized',()=>{assert.equal(api.coverOpeningMode(),'standard');field.value='invalid';assert.equal(api.coverOpeningMode(),'standard');field.value='fast';assert.equal(api.coverOpeningMode(),'fast');});
+check('standard and fast 1.2 and 0.6',()=>{eq(api.coverOpeningLead(false,true,40),1.2);eq(api.coverOpeningLead(false,true,40,'fast'),0.6);eq(api.coverOpeningLead(false,true,40,'unknown'),1.2)});
+check('4200 duration points: fast not longer and standard limits preserved',()=>{for(let i=0;i<4200;i++){const body=i*0.05;const standard=api.coverOpeningLead(false,true,body),fast=api.coverOpeningLead(false,true,body,'fast');assert(fast<=standard+1e-8&&fast>=0.12-1e-8&&fast<=0.6+1e-8);for(const limit of [58,59,60,180])if(body+0.12<=limit)assert(body+standard<=limit+1e-8&&body+fast<=limit+1e-8);}});
+check('144 combinations: no change to Quran duration, gap, voice, tail or silent insight',()=>{for(const only of [true,false])for(const a of [10,55,56,57,58,59,60,177,180])for(const i of [0,5])for(const reveal of [true,false])for(const cover of [true,false]){const x=api.recordingTimes(only,a,i,reveal,cover),y=api.recordingTimes(only,a,i,reveal,cover,'fast');eq(x.tailSeconds,y.tailSeconds);eq(x.silentDur,y.silentDur);eq(x.pauseBetween,y.pauseBetween);eq(x.totalDuration-x.lead,y.totalDuration-y.lead);if(only||!cover)eq(x.lead,y.lead);}});
+check('actual scheduling moves both starts by exactly 0.6, not audio duration',()=>{for(const mode of ['standard','fast']){const events=[],voice={duration:25,start:t=>events.push(t)},comment={start:t=>events.push(t)},ctx={currentTime:4};const lead=api.coverOpeningLead(false,true,35,mode);const start=api.startBufferedClips(ctx,voice,comment,0.6,lead);eq(start,4+lead);eq(events[0],start);eq(events[1]-events[0],25.6);}});
+check('no cover and recitation unchanged',()=>{for(const mode of ['standard','fast']){eq(api.coverOpeningLead(false,false,40,mode),0.12);eq(api.coverOpeningLead(true,true,40,mode),0);}});
+check('option and old default, saved preference',()=>{assert(html.includes('<option value="standard" selected>'));assert(html.includes('<option value="fast">'));assert(html.includes("saved.coverOpeningMode==='fast'?'fast':'standard'"));assert(html.includes('coverOpeningMode:coverOpeningMode()'));});
+check('export and estimate share the mode and lead',()=>{assert(html.includes("recordingTimes(only,a,voice,textAnimSelect.value==='reveal',withCover,openingMode)"));assert(html.includes('recordingTimes(recOnly,ayahDur,insightDur,revealMode,!!coverSpec,coverOpeningMode())'));assert(html.includes('t.lead<coverOpeningTarget(openingMode)-1e-6'));assert(html.includes('startBufferedClips(audioCtx,ayahAudio,insightAudio,pauseBetween,lead)'));});
+check('snapshot guards setting changes only for insight',()=>{assert(html.includes("recitationPauseSync.checked]:[$('includeCover').checked,coverOpeningMode()]"));assert(html.includes('if(openingCover&&audioCtx.currentTime<audioStart)ctx.drawImage(openingCover,0,0)'));});
+console.log('TOTAL '+passed+'/'+passed);

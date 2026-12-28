@@ -826,6 +826,9 @@
           <details id="coverPanel" style="margin:12px 0">
             <summary style="cursor:pointer;color:var(--gold);font-weight:700">غلاف الحلقة ومعاينته</summary>
             <label><input id="includeCover" type="checkbox" checked style="width:auto"> إظهار الغلاف في بداية فيديو البصيرة</label>
+            <label for="coverOpeningMode">مدة الغلاف عند إظهاره</label>
+            <select id="coverOpeningMode"><option value="standard" selected>البداية المعتادة (1.2 ثانية)</option><option value="fast">بداية سريعة (0.6 ثانية)</option></select>
+            <small>معاينة الصوت تبدأ من التلاوة؛ يظهر الغلاف قبلها في الفيديو المصدّر.</small>
             <div id="coverImage"></div>
             <small id="coverNote" role="status"></small>
             <button type="button" class="btn btn-outline" id="saveCover">تنزيل الغلاف PNG</button>
@@ -1007,6 +1010,7 @@
         textAnimSelect.value = saved.vis02TextMode === true && ['reveal','karaoke','lines','static'].includes(saved.textAnim) ? saved.textAnim : 'reveal';
         recitationMotionSelect.value = recitationMotionMode(saved.recitationMotion);
         recitationPauseSync.checked=saved.recitationPauseSync!==false;
+        $('coverOpeningMode').value=saved.coverOpeningMode==='fast'?'fast':'standard';
         if (saved.bgMotion && Array.from(bgMotionSelect.options).some(o=>o.value===saved.bgMotion)) bgMotionSelect.value = saved.bgMotion;
         cinemaStyleSelect.value = saved.cinemaStyle === 'classic' ? 'classic' : 'cinema';
         if (saved.ayahSize) { ayahSizeSlider.value = saved.ayahSize; ayahSizeVal.textContent = saved.ayahSize; }
@@ -1032,6 +1036,7 @@
           textAnim: textAnimSelect.value,
           recitationMotion:recitationMotionMode(recitationMotionSelect.value),
           recitationPauseSync:recitationPauseSync.checked,
+          coverOpeningMode:coverOpeningMode(),
           vis01: true,
           vis02TextMode: true,
           bgMotion: bgMotionSelect.value,
@@ -2583,7 +2588,7 @@
       const ref=selectedReference();
       return ref&&ref.a1===ref.a2&&validText(ref)&&verifiedRecitation?.key===ref.key&&verifiedRecitation.reciter===ref.reciter&&ayahAudioUrl&&audioPlayer.src===ayahAudioUrl?audioPlayer.duration:NaN;
     }
-    function exportSnapshot(){return JSON.stringify([productionMode,wideRecitation(),selectedReference(),ayahText.value,insightText.value,currentTitleHook,ayahAudioUrl,processedInsightUrl,voiceEpisode,...(recitationOnly()?[recitationMotionMode(recitationMotionSelect.value),recitationPauseSync.checked]:[])]);}
+    function exportSnapshot(){return JSON.stringify([productionMode,wideRecitation(),selectedReference(),ayahText.value,insightText.value,currentTitleHook,ayahAudioUrl,processedInsightUrl,voiceEpisode,...(recitationOnly()?[recitationMotionMode(recitationMotionSelect.value),recitationPauseSync.checked]:[$('includeCover').checked,coverOpeningMode()])]);}
     function syncRecitationFormat(){
       paintInsightVideo();
       const wide=wideRecitation();
@@ -3256,21 +3261,23 @@
 
     // COVER-03/21: hold the same selectable cover before audio starts, without crossing
     // the existing duration-warning/limit boundaries solely because of the cover.
-    function coverOpeningLead(only,withCover,bodySeconds){
+    function coverOpeningMode(){return $('coverOpeningMode').value==='fast'?'fast':'standard';}
+    function coverOpeningTarget(mode){return mode==='fast'?0.6:1.2;}
+    function coverOpeningLead(only,withCover,bodySeconds,mode='standard'){
       if(only)return 0;
-      const minimum=0.12,target=1.2;
+      const minimum=0.12,target=coverOpeningTarget(mode);
       if(!withCover||!Number.isFinite(bodySeconds)||bodySeconds<0)return minimum;
       const original=bodySeconds+minimum;
       const ceiling=[58,59,60,180].find(limit=>original<=limit);
       if(ceiling===undefined)return minimum;
       return Math.max(minimum,Math.min(target,ceiling-0.1-bodySeconds));
     }
-    function recordingTimes(only,ayahDur,insightDur,reveal,withCover=false){
+    function recordingTimes(only,ayahDur,insightDur,reveal,withCover=false,mode='standard'){
       const tailSeconds=only?0.5:2.5;
       const pauseBetween=insightDur?(Number(pauseGapSlider.value)||0.6):0;
       const silentDur=!only&&reveal&&!insightDur?silentReadingDuration(insightText.value):0;
       const bodySeconds=ayahDur+pauseBetween+insightDur+silentDur+tailSeconds;
-      const lead=coverOpeningLead(only,withCover,bodySeconds);
+      const lead=coverOpeningLead(only,withCover,bodySeconds,mode);
       const totalDuration=lead+bodySeconds;
       return {lead,tailSeconds,pauseBetween,silentDur,totalDuration};
     }
@@ -3299,7 +3306,8 @@
         if(insightPlayer.readyState<1||!Number.isFinite(voice)||voice<=0)return note('جارٍ حساب مدة التعليق…');
       }
       const withCover=!only&&$('includeCover').checked&&!!episodeCoverSpec();
-      const t=recordingTimes(only,a,voice,textAnimSelect.value==='reveal',withCover);
+      const openingMode=coverOpeningMode();
+      const t=recordingTimes(only,a,voice,textAnimSelect.value==='reveal',withCover,openingMode);
       const direct=only&&navigator.locks&&window.indexedDB&&window.VideoEncoder&&window.AudioEncoder&&
         typeof DirectCodec!=='undefined'&&typeof directMovie!=='undefined';
       const seconds=direct?Math.ceil(a*30)/30:t.totalDuration;
@@ -3320,7 +3328,7 @@
         else parts.push((only?'النهاية ':'التهيئة والنهاية ')+sec(t.lead+t.tailSeconds));
       }
       row(parts.join(' · '));
-      if(withCover&&t.lead<1.2-1e-6)row('قُصّرت مقدمة الغلاف للحفاظ على حد المدة الحالي؛ اختر أول إطار عند الرفع.');
+      if(withCover&&t.lead<coverOpeningTarget(openingMode)-1e-6)row('قُصّرت مقدمة الغلاف للحفاظ على حد المدة الحالي؛ اختر أول إطار عند الرفع.');
       if(direct)row('التسجيل العادي مع النهاية ≈ ‎'+durationLabel(t.totalDuration)+'‎');
       if(direct&&!wideRecitation()&&seconds<=60&&t.totalDuration>60)row('التسجيل العادي يتجاوز الدقيقة وقد يُحظر على Shorts مع مطالبة Content ID نشطة.');
       if(!wideRecitation()&&band===2)row('يتجاوز دقيقة. قد يُحظر على YouTube Shorts عند وجود مطالبة Content ID نشطة.');
@@ -4511,6 +4519,7 @@
     $('saveRecitationCover').addEventListener('click',()=>refreshRecitationCover(true));
     $('coverPanel').addEventListener('toggle',()=>refreshEpisodeCover());
     $('includeCover').addEventListener('change',()=>{refreshEstimate();if($('coverPanel').open)refreshEpisodeCover();});
+    $('coverOpeningMode').addEventListener('change',()=>{savePrefs();refreshEstimate();});
     $('saveCover').addEventListener('click',()=>refreshEpisodeCover(true));
     function exportElapsed(start){
       return ((performance.now()-start)/1000).toFixed(1)+' ثانية';
@@ -4600,7 +4609,7 @@
         let ayahEndedAt = null;
         const coverSpec=!recOnly&&$('includeCover').checked?episodeCoverSpec():null;
         if(coverSpec)await document.fonts.ready;
-        const {lead,silentDur,pauseBetween,tailSeconds,totalDuration}=recordingTimes(recOnly,ayahDur,insightDur,revealMode,!!coverSpec);
+        const {lead,silentDur,pauseBetween,tailSeconds,totalDuration}=recordingTimes(recOnly,ayahDur,insightDur,revealMode,!!coverSpec,coverOpeningMode());
         const durationError=platformDurationError(profile,totalDuration);
         if(durationError)throw Error(durationError);
         if(recOnly){
