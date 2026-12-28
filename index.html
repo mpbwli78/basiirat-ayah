@@ -2776,21 +2776,50 @@
           try{buf=await ac.decodeAudioData(await blob.arrayBuffer());}
           catch(e){forget(a);throw Error('تعذر فك الملف الصوتي.');}
           onStage(a,'التحقق من تنسيق صوت');
-          if(!channels)channels=buf.numberOfChannels;
-          if(!buf.length||!channels||buf.numberOfChannels!==channels||buf.sampleRate!==ac.sampleRate){
-            forget(a);throw Error('اختلف تنسيق الصوت بين الآيات. جرّب قارئًا آخر.');
+          // Only valid mono/stereo at the context sample rate are accepted.
+          // Choose the largest channel count, preserving native stereo and mono samples.
+          if(!Number.isSafeInteger(buf.length)||buf.length<=0){
+            forget(a);throw Error('عدد عينات الصوت غير صالح.');
           }
+          const count=buf.numberOfChannels;
+          if(count!==1&&count!==2){
+            forget(a);throw Error('عدد قنوات الصوت غير مدعوم ('+(Number.isSafeInteger(count)?count:'غير صالح')+').');
+          }
+          if(buf.sampleRate!==ac.sampleRate){
+            forget(a);throw Error('معدل عينات الصوت غير مطابق: المتوقع '+ac.sampleRate+'، الفعلي '+(Number.isSafeInteger(buf.sampleRate)?buf.sampleRate:'غير صالح')+'.');
+          }
+          channels=Math.max(channels,count);
           samples+=buf.length;
           if(samples*channels*2+44>0xffffffff)throw Error('حجم الصوت يتجاوز سعة ملف WAV.');
           onStage(a,'تجميع صوت');
           const wav=audioBufferToWavBlob(buf);
           if(!header)header=await wav.slice(0,44).arrayBuffer();
-          parts.push(wav.slice(44));ends.push(samples/ac.sampleRate);
+          parts.push({pcm:wav.slice(44),channels:count,verse:a});ends.push(samples/ac.sampleRate);
           remember(a,blob);
         }
+        // When any verse is stereo, duplicate each mono PCM sample into both
+        // channels. Do not resample, attenuate, downmix or change any timing.
+        // Keep all-mono ranges mono, and convert at most one verse at a time.
+        if(channels===2){
+          for(const part of parts){
+            if(part.channels!==1)continue;
+            onStage(part.verse,'توحيد قنوات صوت');
+            const mono=new Uint8Array(await part.pcm.arrayBuffer());
+            onStage(part.verse,'توحيد قنوات صوت');
+            const stereo=new Uint8Array(mono.length*2);
+            for(let i=0,j=0;i<mono.length;i+=2,j+=4){
+              stereo[j]=stereo[j+2]=mono[i];
+              stereo[j+1]=stereo[j+3]=mono[i+1];
+            }
+            part.pcm=new Blob([stereo]);part.channels=2;
+          }
+        }
         const view=new DataView(header),size=samples*channels*2;
-        view.setUint32(4,size+36,true);view.setUint32(40,size,true);
-        return new Blob([header,...parts],{type:'audio/wav'});
+        if(parts.reduce((sum,part)=>sum+part.pcm.size,0)!==size)throw Error('حجم عينات الصوت لا يطابق التلاوة.');
+        view.setUint32(4,size+36,true);view.setUint16(22,channels,true);
+        view.setUint32(28,ac.sampleRate*channels*2,true);view.setUint16(32,channels*2,true);
+        view.setUint32(40,size,true);
+        return new Blob([header,...parts.map(part=>part.pcm)],{type:'audio/wav'});
       }finally{await ac.close();}
     }
 
@@ -2893,7 +2922,7 @@
           if(!validText(ref)){verifiedText=null;ayahText.value='';}
           if(long){
             const msg=String(err?.message||'');
-            const safe=/^(تعذر الاتصال بمصدر التلاوة\.|استجابة مصدر التلاوة HTTP \d{3}\.|ملف التلاوة فارغ\.|انتهت مهلة تحميل الآية \(90 ثانية\)\.|تعذر فك الملف الصوتي\.|اختلف تنسيق الصوت بين الآيات\. جرّب قارئًا آخر\.|حجم الصوت يتجاوز سعة ملف WAV\.|تعذر جلب النص القرآني|استجابة النص ناقصة أو لا تطابق مرجع الآية|نص الآية فارغ)$/;
+            const safe=/^(تعذر الاتصال بمصدر التلاوة\.|استجابة مصدر التلاوة HTTP \d{3}\.|ملف التلاوة فارغ\.|انتهت مهلة تحميل الآية \(90 ثانية\)\.|تعذر فك الملف الصوتي\.|عدد عينات الصوت غير صالح\.|عدد قنوات الصوت غير مدعوم \((?:-?\d+|غير صالح)\)\.|معدل عينات الصوت غير مطابق: المتوقع \d+، الفعلي (?:-?\d+|غير صالح)\.|حجم عينات الصوت لا يطابق التلاوة\.|حجم الصوت يتجاوز سعة ملف WAV\.|تعذر جلب النص القرآني|استجابة النص ناقصة أو لا تطابق مرجع الآية|نص الآية فارغ)$/;
             const reason=controller.signal.aborted?'انتهت المهلة أو أُلغي الطلب.':safe.test(msg)?msg:'تعذر إكمال هذه المرحلة.';
             showStatus(fetchStatus,'تعذر تجهيز التلاوة كاملة — '+stage+'، الآية '+stageVerse+'. '+reason+' أعد الجلب؛ المحفوظ في الذاكرة: '+resume.blobs.size+' آية (ما دمت في الصفحة وبنفس الاختيار). لن تُصدّر تلاوة جزئية.','err');
           }
