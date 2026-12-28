@@ -72,7 +72,7 @@
     if(measuredPauseMap&&!pauseMap){$('recitationPauseStatus').textContent='مدة ملف التصدير تختلف عن التحليل؛ التقدم زمني تقديري.';}
     const j={...info,item,width:profile.width,height:profile.height,platforms:profile.platforms,
       motion24:kind==='video'&&builtinMotion24(bgActiveLibraryId),
-      timeline:activeVerseTimeline(),textMotion:recitationMotionMode(recitationMotionSelect.value),pauseMap,showVerseCounter:true,version:1,reader:ai03Reader(),label:getRefString(),kind,
+      timeline:activeVerseTimeline(),textMotion:recitationMotionMode(recitationMotionSelect.value),pauseMap,showVerseCounter:false,showVerseNumbers:true,version:1,reader:ai03Reader(),label:getRefString(),kind,
       scene:resolvedBackground(),theme:currentTheme,brand:brandFooterInput.value,cinema:cinemaStyleSelect.value,
       wave:waveToggle.checked,size:Number(ayahSizeSlider.value)||54,audio:false,next:0};
     validate(j);
@@ -118,8 +118,9 @@
     const scene={...j,canvas,ctx,image:null,video:null};
     await Promise.all([document.fonts.load('700 54px Amiri','ع'),document.fonts.load('700 30px Cairo','ع')]);
     await document.fonts.ready;
-    for(const text of j.timeline?.rows.map(r=>r.text)||[j.item.ayahText]){
-      const l=fitVideoTextLayout(ctx,text,'',j.size,40,j.wave,true,!!j.item.wide);
+    const pages=j.timeline?.rows.map(r=>j.showVerseNumbers===true?numberedAyahDisplay(r.text,j.item,r):{text:r.text,numbered:false})||[j.showVerseNumbers===true?numberedAyahDisplay(j.item.ayahText,j.item):{text:j.item.ayahText,numbered:false}];
+    for(const page of pages){
+      const l=fitVideoTextLayout(ctx,page.text,'',j.size,40,j.wave,true,!!j.item.wide,page.numbered);
       if(l.a.size<36||l.totalCardH>(j.item.wide?972:1372)||l.a.widest>l.innerMaxW)
         throw Error('آية أطول من مساحة العرض. لم يُقص النص. اختر نطاقًا آخر.');
     }
