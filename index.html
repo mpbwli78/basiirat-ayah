@@ -1960,8 +1960,18 @@
     retryFailedBatchBtn.addEventListener('click',()=>runBatch('retry'));
 
     exportJsonBtn.addEventListener('click', () => {
-      let archive,recitationNumbers;try{migrateBatchArchive(readStoredBatch());archive=archiveRecords();recitationNumbers=planRecitationNumbers(archive,readRecitationNumbers());}catch(e){showStatus(archiveStatus,'⚠️ تعذر قراءة الأرشيف للنسخ الاحتياطي.','err');$('archiveDetails').open=true;return;}
-      let editorial;try{editorial={drafts:ai03Read('drafts'),approved:ai03Read('approved')};}catch(e){alert('⚠️ تعذر قراءة سجل مراجعة البصائر؛ لم تُصدّر نسخة ناقصة.');return;}
+      if(exportBusy||batchBusy||xImageBusy||ai03Busy||fetchBusy||isRecording||voiceBusy)return;
+      let archive,recitationNumbers,editorial,repairLocal=false,beforeApproved,beforeDrafts;
+      try{
+        beforeApproved=localStorage.getItem(ai03Storage('approved'));
+        beforeDrafts=localStorage.getItem(ai03Storage('drafts'));
+        editorial={drafts:ai03Read('drafts'),approved:ai03Read('approved')};
+        const resolved=ai03BackupResolve(editorial.approved,editorial.drafts,getBatchItems(),archiveRecords(),'التصدير');
+        if(!resolved)return;
+        editorial.approved=resolved.approved;
+        if(resolved.resolved)repairLocal=confirm('هل تطبق اختيارات حل التعارض على سجل الاعتمادات في هذا الجهاز أيضًا؟ ستبقى كل المسودات والمهام والأرشيف. إلغاء = تصدير نسخة مصححة فقط دون تغيير السجل المحلي.');
+        migrateBatchArchive(readStoredBatch());archive=archiveRecords();recitationNumbers=planRecitationNumbers(archive,readRecitationNumbers());
+      }catch(e){alert('⚠️ تعذر تجهيز النسخة الاحتياطية: '+(e.message||'خطأ غير معروف'));return;}
       const payload = {
         version: '4.0',
         prefs: JSON.parse(localStorage.getItem('basiirat_prefs_v4') || '{}'),
@@ -1986,8 +1996,16 @@
       const pad = n => String(n).padStart(2, '0');
       const stamp = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
       a.download = `basiirat-ayah-backup-${stamp}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
+      try{
+        a.click();
+        if(repairLocal){
+          if(localStorage.getItem(ai03Storage('approved'))!==beforeApproved||localStorage.getItem(ai03Storage('drafts'))!==beforeDrafts)throw Error('تغير سجل المراجعة؛ لم يُعدَّل السجل المحلي.');
+          ai03Write('approved',editorial.approved);
+          ai03ResetReview();ai03BatchReset();
+          alert('تم طلب تنزيل النسخة المصححة وتطبيق اختياراتك على سجل الاعتمادات المحلي.');
+        }
+      }catch(e){alert('⚠️ '+(e.message||'تعذر طلب تنزيل النسخة'));}
+      finally{URL.revokeObjectURL(url);}
     });
 
     importJsonInput.addEventListener('change', async (e) => {
@@ -2001,7 +2019,8 @@
         if(Object.hasOwn(data,'editorial')){
           if(fetchBusy||isRecording||voiceBusy)return;
           ai03Busy=true;editorialBusy=true;
-          editorialPlan=await ai03BackupPlan(data.editorial);
+          editorialPlan=await ai03BackupPlan(data.editorial,data.batch,data.archive);
+          if(!editorialPlan)return;
           if(exportBusy||batchBusy||xImageBusy||fetchBusy||isRecording||voiceBusy)throw Error('بدأت عملية أخرى؛ أعد الاستيراد.');
           ai03BackupAssertUnchanged(editorialPlan);
           if(editorialPlan.addedApproved&&!confirm('هل هذه نسختك الاحتياطية الموثوقة؟ ستُستعاد '+editorialPlan.addedApproved+' من الاعتمادات البشرية المسجلة سابقًا دون استبدال السجلات المحلية. يظل التحقق من النص والتفسير قبل الإنتاج إلزاميًا.'))return;
@@ -5166,7 +5185,50 @@
       if(!value||typeof value!=='object'||Array.isArray(value))throw Error('سجل مراجعة احتياطي غير صالح.');
       return value;
     }
-    async function ai03BackupPlan(value){
+    function ai03BackupApprovalRecord(key,a,d){
+      if(!d||!a||a.key!==key||a.revision!==d.revision||a.review!=='PASS'||a.human!==true||
+         a.evidence!==JSON.stringify(d.evidence)||typeof a.ayah!=='string'||!a.ayah.trim()||
+         typeof a.reason!=='string'||!a.reason.trim()||typeof a.at!=='string'||!Number.isFinite(Date.parse(a.at)))
+        throw Error('اعتماد احتياطي غير مطابق للمسودة أو المستند.');
+      return {key,revision:d.revision,review:'PASS',human:true,evidence:a.evidence,ayah:a.ayah,reason:a.reason,at:a.at};
+    }
+    // BACKUP-14: never infer approval from date, archive or task. Display a suggestion only.
+    function ai03BackupResolve(approved,drafts,batch,archive,action,choose=message=>prompt(message,'')){
+      const groups=new Map(),next={...approved};
+      for(const key of Object.keys(approved)){
+        let parts;try{parts=JSON.parse(key);}catch{throw Error('مفتاح اعتماد غير صالح.');}
+        if(!Array.isArray(parts)||parts.length!==5||!parts.slice(0,3).every(Number.isInteger))throw Error('مفتاح اعتماد غير صالح.');
+        const range=parts.slice(0,3).join(':');
+        if(!groups.has(range))groups.set(range,[]);
+        groups.get(range).push(key);
+      }
+      let resolved=0;
+      for(const [range,keys] of groups){
+        if(keys.length<2)continue;
+        for(const key of keys){
+          const d=drafts[key];
+          if(!d||d.revision!=='79cb1cf'||ai03Key(d)!==key)throw Error('مسودة متعارضة غير مطابقة: '+range);
+          ai03BackupApprovalRecord(key,approved[key],d);
+        }
+        const exact=(rows,key,filter)=>Array.isArray(rows)&&rows.some(row=>row&&row.mode!=='recitation'&&filter(row)&&ai03Key(row)===key);
+        const matching=keys.filter(key=>exact(batch,key,()=>true)&&exact(archive,key,row=>row.outputs?.video?.status==='requested'));
+        const recommended=matching.length===1?matching[0]:null;
+        const lines=keys.map((key,i)=>{
+          const d=drafts[key],a=approved[key];
+          const task=exact(batch,key,()=>true),video=exact(archive,key,r=>r.outputs?.video?.status==='requested');
+          return (i+1)+') '+d.hook+'\n'+d.ins+'\nتاريخ الاعتماد: '+a.at+(task?' — مطابق للمهمة':'')+(video?' — مطابق لمخرج مؤرشف':'')+(key===recommended?' — مقترح للمطابقة فقط':'');
+        });
+        const answer=choose('تعارض اعتمادات عند '+action+' — النطاق '+range+'\n'+lines.join('\n\n')+'\n\nاكتب رقم اعتماد سابق للاحتفاظ به، أو 0 لحفظ الجميع كمسودات دون اعتماد. إلغاء لإيقاف العملية. لا يُمنح أي اعتماد جديد.');
+        if(answer===null)return null;
+        const choice=String(answer).trim();
+        if(!/^(0|[1-9]\d*)$/.test(choice)||Number(choice)>keys.length)throw Error('اختيار غير صالح؛ لم يُحل التعارض.');
+        const retained=Number(choice)===0?null:keys[Number(choice)-1];
+        for(const key of keys)if(key!==retained)delete next[key];
+        resolved++;
+      }
+      return {approved:next,resolved};
+    }
+    async function ai03BackupPlan(value,batch,archive){
       ai03BackupMap(value);
       const incomingDrafts=ai03BackupMap(value.drafts),incomingApproved=ai03BackupMap(value.approved);
       const beforeDrafts=localStorage.getItem(ai03Storage('drafts')),beforeApproved=localStorage.getItem(ai03Storage('approved'));
@@ -5182,20 +5244,17 @@
       const checkedApproved=new Map();
       for(const [key,a] of Object.entries(incomingApproved)){
         const d=checked.get(key);
-        if(!d||!a||a.key!==key||a.revision!==d.revision||a.review!=='PASS'||a.human!==true||
-           a.evidence!==JSON.stringify(d.evidence)||typeof a.ayah!=='string'||!a.ayah.trim()||
-           typeof a.reason!=='string'||!a.reason.trim()||typeof a.at!=='string'||!Number.isFinite(Date.parse(a.at)))
-          throw Error('اعتماد احتياطي غير مطابق للمسودة أو المستند.');
-        checkedApproved.set(key,{key,revision:d.revision,review:'PASS',human:true,evidence:a.evidence,ayah:a.ayah,reason:a.reason,at:a.at});
+        checkedApproved.set(key,ai03BackupApprovalRecord(key,a,d));
       }
       const localDraftKeys=Object.keys(drafts);
-      const backupApproved=Object.fromEntries(checkedApproved);
-      for(const [key,d] of checked)if(checkedApproved.has(key)&&ai03OtherApproval(backupApproved,d))throw Error('توجد اعتمادات احتياطية متعارضة لنطاق واحد.');
+      const resolved=ai03BackupResolve(Object.fromEntries(checkedApproved),Object.fromEntries(checked),batch,archive,'الاستيراد');
+      if(!resolved)return null;
+      const backupApproved=resolved.approved;
       let addedDrafts=0,addedApproved=0,skipped=0;
       for(const [key,d] of checked){
         if(Object.hasOwn(drafts,key)||Object.hasOwn(approved,key)){skipped++;continue;}
         drafts[key]=d;addedDrafts++;
-        if(checkedApproved.has(key)&&!ai03OtherApproval(approved,d)&&!localDraftKeys.some(k=>ai03SameRange(k,d))){approved[key]=checkedApproved.get(key);addedApproved++;}
+        if(Object.hasOwn(backupApproved,key)&&!ai03OtherApproval(approved,d)&&!localDraftKeys.some(k=>ai03SameRange(k,d))){approved[key]=backupApproved[key];addedApproved++;}
       }
       return {beforeDrafts,beforeApproved,drafts,approved,addedDrafts,addedApproved,skipped};
     }
