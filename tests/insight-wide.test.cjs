@@ -1,0 +1,15 @@
+const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path');
+const html=fs.readFileSync(process.argv[2]||path.join(__dirname,'..','index.html'),'utf8');
+function section(a,b){let i=html.indexOf(a),j=html.indexOf(b,i);assert(i>=0&&j>i,a);return html.slice(i,j)}
+const modes=section('    function recitationOnly','    function rangeLimit');
+const profile=section('    function exportProfile','    function platformMimeCandidates');
+const layout=section('    function computeWordWeight','    // VIS-03:');
+const api=new Function('let productionMode="insight";const controls={recitationFormat:{value:"vertical"},insightFormat:{value:"vertical"}},$=k=>controls[k],PLATFORM_RULES={youtube:{max:180},facebook:{max:90}},selectedPlatforms=()=>["youtube","facebook"];'+modes+profile+layout+';return {controls,mode:m=>productionMode=m,exportProfile,platformDurationError,fitVideoTextLayout,wideVideo}')();
+let n=0;function test(name,fn){fn();console.log('PASS '+name);n++}
+test('default portrait remains multi-platform',()=>{const p=api.exportProfile();assert.deepEqual(p.platforms,['youtube','facebook']);assert.equal(p.width,1080);assert.equal(p.height,1920)});
+test('landscape insights only YouTube MP4, 75 seconds permitted',()=>{api.controls.insightFormat.value='wide';let p=api.exportProfile();assert.deepEqual(p.platforms,['youtube']);assert.equal(p.width,1920);assert.equal(p.height,1080);assert.equal(p.strictMp4,true);assert.equal(api.platformDurationError(p,75),'');assert.notEqual(api.platformDurationError(p,181),'')});
+test('recitation independent, existing long landscape unchanged',()=>{api.mode('recitation');assert(!api.wideVideo());assert.equal(api.exportProfile(['youtube']).max,300);api.controls.recitationFormat.value='wide';assert.equal(api.exportProfile().max,Infinity);api.mode('insight');api.controls.insightFormat.value='vertical';assert(!api.wideVideo());assert.equal(api.exportProfile().height,1920)});
+test('landscape insight fit includes both full texts and numbers',()=>{const ctx={font:'',measureText(t){return {width:[...t].length*(Number(/(\d+)px/.exec(this.font)?.[1])||54)*.5}}};let a='﴿'+('نص تجريبي طويل '.repeat(22))+'۝٨٥ '+('نص آخر '.repeat(10))+'۝٨٦﴾',i='بصيرة تجريبية '.repeat(14).trim();let l=api.fitVideoTextLayout(ctx,a,i,54,40,true,false,true,true);assert(l.totalCardH<=972);assert(l.a.size>=36&&l.i.size>=26);assert(l.a.linesData.numbered);assert.equal(l.a.linesData.lines.flatMap(x=>x.words).join(' '),a.trim().replace(/\s+/g,' '));assert.equal(l.i.linesData.lines.flatMap(x=>x.words).join(' '),i)});
+test('orientation does not change range identity or numbering',()=>{assert(html.includes('key:ref.key,number,wide:wideInsight()'));assert(html.includes('number=seriesNumbers()[ref.key]'));assert(html.includes('basiirat-ayah-${sNum}-${tag}${profile.wide'));assert(html.includes('W>H,display.numbered'))});
+test('landscape guarded from batch and preflight',()=>{assert(html.includes('if(wideInsight()){showStatus(renderStatus'));assert(html.includes('if(!recOnly&&profile.wide)'));assert(html.includes('!recOnly && !profile.wide && totalDuration>=59'))});
+console.log('TOTAL '+n+'/'+n);
