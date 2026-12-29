@@ -1133,6 +1133,50 @@
       }catch{}
       return nums;
     }
+    // BACKUP-15: explicit backup registry, independent of recitation numbers.
+    function readSeriesBackupNumbers(){
+      const raw=localStorage.getItem(seriesStorage);
+      return raw===null?{}:JSON.parse(raw);
+    }
+    function validateSeriesBackupMap(source){
+      if(!source||typeof source!=='object'||Array.isArray(source))throw Error('سجل أرقام حلقات البصائر غير صالح.');
+      for(const [key,n] of Object.entries(source)){
+        const parts=key.split(':').map(Number);
+        if(parts.length!==3||parts.join(':')!==key||!validProductionRange(...parts,false)||!Number.isSafeInteger(n)||n<1||n>999999)throw Error('رقم حلقة بصيرة غير صالح: '+key);
+      }
+    }
+    function planSeriesBackupNumbers(local={},incoming={}){
+      validateSeriesBackupMap(local);validateSeriesBackupMap(incoming);
+      for(const [key,n] of Object.entries(incoming))if(Object.hasOwn(local,key)&&local[key]!==n)throw Error('تعارض رقم الحلقة للنطاق '+key+'؛ لم تُستبدل الأرقام المحلية.');
+      const merged={...seriesSeed,...local,...incoming},used=new Map();
+      for(const [key,n] of Object.entries(merged)){
+        if(used.has(n))throw Error('رقم الحلقة '+n+' مكرر بين '+used.get(n)+' و'+key+'؛ لم تُدمج الأرقام.');
+        used.set(n,key);
+      }
+      return merged;
+    }
+    function legacySeriesProposal(batch,archive,local={}){
+      // Only an uninterrupted, non-overlapping sequence starting at 1:1, matching ALL
+      // embedded seed anchors and stored numbers within that sequence. Never use file order.
+      if(!Array.isArray(batch)||!Array.isArray(archive))return null;
+      const ranges=new Map();
+      for(const row of [...batch,...archive]){
+        if(row?.mode==='recitation')continue;
+        if(!row||!validProductionRange(row.s,row.a1,row.a2,false))return null;
+        const key=[row.s,row.a1,row.a2].join(':');ranges.set(key,[row.s,row.a1,row.a2]);
+      }
+      const sorted=[...ranges.values()].sort((a,b)=>a[0]-b[0]||a[1]-b[1]||a[2]-b[2]),proposal={};
+      if(!sorted.length||sorted[0][0]!==1||sorted[0][1]!==1)return null;
+      let prev=null,n=0;
+      for(const row of sorted){
+        const [s,a1,a2]=row;
+        if(prev&&!((s===prev[0]&&a1===prev[2]+1)||(s===prev[0]+1&&a1===1&&prev[2]===SURAHS[prev[0]-1][1])))return null;
+        proposal[row.join(':')]=++n;prev=row;
+      }
+      if(Object.entries(seriesSeed).some(([key,n])=>proposal[key]!==n))return null;
+      try{planSeriesBackupNumbers(local,proposal);}catch{return null;}
+      return proposal;
+    }
     function saveSeriesNumber(key,n){
       const nums=seriesNumbers();
       if(Object.entries(nums).some(([k,v])=>k!==key&&v===n))return 'هذا الرقم مستخدم لحلقة أخرى.';
@@ -1961,8 +2005,9 @@
 
     exportJsonBtn.addEventListener('click', () => {
       if(exportBusy||batchBusy||xImageBusy||ai03Busy||fetchBusy||isRecording||voiceBusy)return;
-      let archive,recitationNumbers,editorial,repairLocal=false,beforeApproved,beforeDrafts;
+      let archive,recitationNumbers,insightNumbers,editorial,repairLocal=false,beforeApproved,beforeDrafts;
       try{
+        insightNumbers=planSeriesBackupNumbers(readSeriesBackupNumbers());
         beforeApproved=localStorage.getItem(ai03Storage('approved'));
         beforeDrafts=localStorage.getItem(ai03Storage('drafts'));
         editorial={drafts:ai03Read('drafts'),approved:ai03Read('approved')};
@@ -1978,6 +2023,7 @@
         batch: getBatchItems(),
         archive,
         recitationNumbers,
+        seriesNumbers:insightNumbers,
         editorial,
         current: {
           surah: surahSelect.value,
@@ -2026,6 +2072,22 @@
           if(editorialPlan.addedApproved&&!confirm('هل هذه نسختك الاحتياطية الموثوقة؟ ستُستعاد '+editorialPlan.addedApproved+' من الاعتمادات البشرية المسجلة سابقًا دون استبدال السجلات المحلية. يظل التحقق من النص والتفسير قبل الإنتاج إلزاميًا.'))return;
         }
         if(Object.hasOwn(data,'archive')&&!Array.isArray(data.archive))throw Error('أرشيف غير صالح');
+        let seriesPlan=null,seriesNotice='';
+        const beforeSeries=localStorage.getItem(seriesStorage),localSeries=readSeriesBackupNumbers();
+        if(Object.hasOwn(data,'seriesNumbers')){
+          seriesPlan=planSeriesBackupNumbers(localSeries,data.seriesNumbers);
+          seriesNotice='أرقام البصائر المستعادة والمحفوظة: '+Object.keys(seriesPlan).length;
+        }else{
+          const proposal=legacySeriesProposal(data.batch,data.archive,localSeries);
+          if(proposal){
+            const added=Object.keys(proposal).filter(k=>!Object.hasOwn(seriesNumbers(),k)).length;
+            if(added&&confirm('الملف القديم لا يحتوي على أرقام البصائر. عُثر على تسلسل متصل من الحلقة 1 حتى '+Object.keys(proposal).length+' يطابق الأرقام المرجعية المدمجة. هل تعتمد استعادة الأرقام المقترحة؟ إلغاء = استيراد الملف دون إضافة هذه الأرقام.')){
+              seriesPlan=planSeriesBackupNumbers(localSeries,proposal);
+              seriesNotice='تمت استعادة أرقام البصائر من التسلسل بعد موافقتك: '+Object.keys(proposal).length;
+            }else seriesNotice=added?'لم تُضف الأرقام المقترحة.':'الأرقام المطابقة موجودة بالفعل على هذا الجهاز.';
+          }else seriesNotice='الملف القديم لا يتضمن أرقام البصائر ولا يمكن استعادتها بأمان من التسلسل؛ بقيت الأرقام المحلية.';
+        }
+        if(localStorage.getItem(seriesStorage)!==beforeSeries)throw Error('تغير سجل أرقام البصائر أثناء الاستيراد؛ أعد المحاولة.');
         let currentArchive;
         // Reject conflicting numbers before changing archive or editorial data.
         const incomingNumbers=Object.hasOwn(data,'recitationNumbers')?data.recitationNumbers:{};
@@ -2042,6 +2104,11 @@
         migrateBatchArchive(readStoredBatch());
         if(Array.isArray(data.archive))saveArchive(mergeArchiveRecords(archiveRecords(),data.archive));
         if(Array.isArray(data.batch))migrateBatchArchive(data.batch.map(normalizeBatchRow));
+        if(seriesPlan){
+          if(localStorage.getItem(seriesStorage)!==beforeSeries)throw Error('تغير سجل أرقام البصائر أثناء الاستيراد؛ أعد المحاولة.');
+          const raw=JSON.stringify(seriesPlan);
+          if(raw!==beforeSeries)localStorage.setItem(seriesStorage,raw);
+        }
         invalidateReference();
         if (data.prefs) localStorage.setItem('basiirat_prefs_v4', JSON.stringify(data.prefs));
         if (Array.isArray(data.batch)) {
@@ -2067,7 +2134,7 @@
           ai03BackupApply(editorialPlan);
           ai03ResetReview();ai03BatchReset();ai03Expected=null;$('ai03Prompt').value='';
         }
-        alert('✅ تم استيراد النسخة الاحتياطية بنجاح.'+(editorialPlan?'\nمسودات مستعادة: '+editorialPlan.addedDrafts+' | اعتمادات مستعادة: '+editorialPlan.addedApproved+' | سجلات محلية محفوظة: '+editorialPlan.skipped:''));
+        alert('✅ تم استيراد النسخة الاحتياطية بنجاح.'+(seriesNotice?'\n'+seriesNotice:'')+(editorialPlan?'\nمسودات مستعادة: '+editorialPlan.addedDrafts+' | اعتمادات مستعادة: '+editorialPlan.addedApproved+' | سجلات محلية محفوظة: '+editorialPlan.skipped:''));
       } catch (err) {
         alert('⚠️ تعذر استكمال استيراد ملف JSON: '+(err.message||'خطأ غير معروف'));
       }finally{
