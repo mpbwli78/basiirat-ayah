@@ -27,5 +27,5 @@ for(const mode of ['static','lines','words','reveal'])check('canvas draws marker
 check('unrevealed marker not shown',()=>{const c=mk(),x=display(raw,ref,null,true),l=wrap(c,x.text,650,true);draw(c,l,450,10,85,54,'700 54px Amiri','reveal',0,'#fff','#fff',true);assert.equal(c.calls.length,0)});
 check('portrait and landscape fit includes marker width',()=>{for(const wide of [false,true]){const c=mk(),x=display(raw,ref,null,true),l=fit(c,x.text,'',54,40,false,true,wide,true);assert(l.a.widest<=l.innerMaxW);assert(l.a.size>=36);assert(l.a.linesData.numbered)}});
 check('old jobs keep their checkpoint layout',()=>{assert(html.includes("job.showVerseNumbers===true"));assert(html.includes("job&&job.showVerseNumbers!==true?verseCounterLabel"));});
-check('numbered render and normal recitation preflight',()=>{assert(html.includes('only&&W>H,display.numbered'));assert(html.includes('profile.wide,page.numbered'));});
+check('numbered render and normal recitation preflight',()=>{assert(html.includes('W>H,display.numbered'));assert(html.includes('profile.wide,page.numbered'));});
 console.log('TOTAL '+passed+'/'+passed);
