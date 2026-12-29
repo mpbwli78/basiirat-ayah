@@ -775,6 +775,13 @@
               <option value="wide">فيديو يوتيوب عادي · أفقي 16:9</option>
             </select>
           </div>
+          <div id="insightFormatBox">
+            <label for="insightFormat">شكل فيديو البصيرة</label>
+            <select id="insightFormat">
+              <option value="vertical">عمودي · 9:16</option>
+              <option value="wide">فيديو يوتيوب عادي · أفقي 16:9</option>
+            </select>
+          </div>
           <div id="videoDestinations">
           <label>منصات الفيديو (ملف واحد للمنصات المحددة)</label>
         <div class="row-2" style="margin-bottom:8px;">
@@ -887,6 +894,8 @@
     function recitationOnly(){return productionMode==='recitation';}
     const RECITATION_YOUTUBE_MAX_SECONDS=300;
     function wideRecitation(){return recitationOnly()&&$('recitationFormat').value==='wide';}
+    function wideInsight(){return !recitationOnly()&&$('insightFormat').value==='wide';}
+    function wideVideo(){return wideRecitation()||wideInsight();}
     function rangeLimit(only=recitationOnly()){return only?Infinity:7;}
     function validProductionRange(s,a1,a2,only=false){return Number.isInteger(s)&&!!SURAHS[s-1]&&Number.isInteger(a1)&&Number.isInteger(a2)&&a1>=1&&a2>=a1&&a2<=SURAHS[s-1][1]&&a2-a1+1<=rangeLimit(only);}
     let customBgImg = null;
@@ -1081,7 +1090,7 @@
     });
     function selectedPlatforms(){return platformChecks.filter(el=>el.checked).map(el=>el.value);}
     function exportProfile(platforms=selectedPlatforms()){
-      if(wideRecitation())return {wide:true,platforms:['youtube'],width:1920,height:1080,max:Infinity,strictMp4:true};
+      if(wideVideo())return {wide:true,platforms:['youtube'],width:1920,height:1080,max:recitationOnly()?Infinity:PLATFORM_RULES.youtube.max,strictMp4:true};
       const valid=platforms.filter(p=>p!=='x'&&Object.hasOwn(PLATFORM_RULES,p));
       const longYoutube=recitationOnly()&&valid.length===1&&valid[0]==='youtube';
       return {platforms:valid,width:1080,height:1920,max:longYoutube?RECITATION_YOUTUBE_MAX_SECONDS:valid.length?Math.min(...valid.map(p=>PLATFORM_RULES[p].max)):0,strictMp4:recitationOnly()||valid.some(p=>p!=='youtube')};
@@ -1319,12 +1328,12 @@
       if($('coverPanel').open)queueMicrotask(()=>refreshEpisodeCover());
       const profile=exportProfile(),p=metadataPlatform.value;
       $('youtubePlatformLabel').textContent=recitationOnly()?'YouTube (حتى 5 دقائق عند اختياره وحده)':'YouTube Shorts';
-      metadataPlatform.querySelector('option[value="youtube"]').textContent=recitationOnly()?'YouTube':'YouTube Shorts';
-      platformProfileHint.textContent=profile.wide?'يوتيوب فقط · 1920×1080 · 30 إطارًا/ثانية · MP4. اترك الشاشة مفتوحة أثناء التسجيل. تأكد من المساحة المتاحة قبل بدء التصدير.':profile.platforms.length?'ملف واحد · '+profile.width+'×'+profile.height+' · 30 إطار/ثانية · حد إعداد التصدير '+profile.max+' ثانية · MP4، H.264/AAC عند دعم الجهاز. الحد 180 ثانية لـ Facebook/TikTok اختيار محافظ داخل التطبيق؛ تحقق من حدود حسابك.':'اختر منصة فيديو واحدة على الأقل، أو استخدم خيار صورة X المستقل.';
+      metadataPlatform.querySelector('option[value="youtube"]').textContent=wideInsight()?'YouTube Video · 16:9':recitationOnly()?'YouTube':'YouTube Shorts';
+      platformProfileHint.textContent=profile.wide?'يوتيوب فقط · 1920×1080 · 30 إطارًا/ثانية · MP4.'+(wideInsight()?' · حد التصدير 180 ثانية.':'')+' اترك الشاشة مفتوحة أثناء التسجيل. تأكد من المساحة المتاحة قبل بدء التصدير.':profile.platforms.length?'ملف واحد · '+profile.width+'×'+profile.height+' · 30 إطار/ثانية · حد إعداد التصدير '+profile.max+' ثانية · MP4، H.264/AAC عند دعم الجهاز. الحد 180 ثانية لـ Facebook/TikTok اختيار محافظ داخل التطبيق؛ تحقق من حدود حسابك.':'اختر منصة فيديو واحدة على الأقل، أو استخدم خيار صورة X المستقل.';
       syncEpisodeFields(p);
       const data=buildPlatformMetadata(p);
       copyDescBtn.textContent=p==='unified'?'📋 نسخ الوصف الموحد والوسوم':'📋 نسخ الوصف والوسوم';
-      seoPreview.textContent='📌 '+(recitationOnly()&&p==='youtube'?'YouTube':p==='unified'?'Facebook · Instagram · TikTok':(p==='instagram'?'Instagram Reels':PLATFORM_RULES[p].label))+'\nالعنوان:\n'+data.title+'\n\nالوصف / نص المنشور:\n'+data.desc;
+      seoPreview.textContent='📌 '+(wideInsight()&&p==='youtube'?'YouTube Video · 16:9':recitationOnly()&&p==='youtube'?'YouTube':p==='unified'?'Facebook · Instagram · TikTok':(p==='instagram'?'Instagram Reels':PLATFORM_RULES[p].label))+'\nالعنوان:\n'+data.title+'\n\nالوصف / نص المنشور:\n'+data.desc;
       return data;
     }
     platformChecks.forEach(el=>el.addEventListener('change',()=>{if(el.checked&&!['unified','instagram'].includes(metadataPlatform.value)&&!selectedPlatforms().includes(metadataPlatform.value))metadataPlatform.value=el.value;savePrefs();updateSEO();}));
@@ -1618,7 +1627,7 @@
       const version=insightSlotVersion;
       try{
         const v=await videoSlot('read');
-        if(version!==insightSlotVersion||!v||!(v.blob instanceof Blob)||!v.blob.size||!/^basiirat-ayah-[0-9-]+\.(mp4|webm)$/.test(v.filename))return;
+        if(version!==insightSlotVersion||!v||!(v.blob instanceof Blob)||!v.blob.size||!/^basiirat-ayah-[0-9-]+(?:-16x9)?\.(mp4|webm)$/.test(v.filename))return;
         lastInsightVideo=v;paintInsightVideo();
         $('insightVideoNotice').textContent='هذه آخر نسخة محفوظة محليًا. تحقق من الآيات والقارئ قبل التنزيل.';
       }catch{
@@ -1946,12 +1955,13 @@
     async function runBatch(mode){
       if(batchBusy||exportBusy||xImageBusy||fetchBusy||isRecording||voiceBusy)return;
       if(recitationOnly()){showStatus(renderStatus,'⚠️ التوليد الجماعي الحالي للبصائر فقط. اختر تلاوة مع البصيرة أو استخدم التوليد الفردي للتلاوة.','err');return;}
+      if(wideInsight()){showStatus(renderStatus,'⚠️ التصدير الأفقي للبصائر فردي فقط. اختر العمودي للإنتاج الجماعي.','err');return;}
       if(rawInsightBlob){showStatus(renderStatus,'⚠️ احذف تسجيل البصيرة الحالي قبل التوليد الجماعي؛ لن يستخدم التسجيل نفسه لحلقات مختلفة.','err');return;}
       const items=getBatchItems(),{approved}=approvedQueue(items);
       const indices=items.map((item,i)=>({item,i})).filter(({item})=>item.selected&&approved(item)&&(mode==='retry'?['failed','interrupted'].includes(item.state):item.state==='pending')).map(x=>x.i);
       if(!indices.length){showStatus(renderStatus,'لا توجد حلقات معتمدة ومحددة مؤهلة لهذا الإجراء.','');return;}
       for(const idx of indices){const err=await ai03Ready(items[idx],false);if(err){showStatus(renderStatus,'⚠️ الحلقة '+(idx+1)+': '+err,'err');return;}}
-      if(recitationOnly()||batchBusy||exportBusy||xImageBusy||fetchBusy||JSON.stringify(items)!==JSON.stringify(getBatchItems()))return;
+      if(recitationOnly()||wideInsight()||batchBusy||exportBusy||xImageBusy||fetchBusy||JSON.stringify(items)!==JSON.stringify(getBatchItems()))return;
       if(indices.some(i=>items[i].state==='interrupted')&&!confirm('قد يكون تنزيل حلقة متوقفة قد بدأ قبل إغلاق التطبيق. تحقق من ملفاتك أولاً. هل تريد إعادة المحاولة؟'))return;
       batchBusy=true;const unlockBatch=lockContentControls();
       let completed=0,failed=0,skipped=0,storageFailed=false,stopWakeLock=null;
@@ -2674,14 +2684,16 @@
       const ref=selectedReference();
       return ref&&ref.a1===ref.a2&&validText(ref)&&verifiedRecitation?.key===ref.key&&verifiedRecitation.reciter===ref.reciter&&ayahAudioUrl&&audioPlayer.src===ayahAudioUrl?audioPlayer.duration:NaN;
     }
-    function exportSnapshot(){return JSON.stringify([productionMode,wideRecitation(),selectedReference(),ayahText.value,insightText.value,currentTitleHook,ayahAudioUrl,processedInsightUrl,voiceEpisode,...(recitationOnly()?[recitationMotionMode(recitationMotionSelect.value),recitationPauseSync.checked]:[$('includeCover').checked,coverOpeningMode()])]);}
+    function exportSnapshot(){return JSON.stringify([productionMode,wideVideo(),selectedReference(),ayahText.value,insightText.value,currentTitleHook,ayahAudioUrl,processedInsightUrl,voiceEpisode,...(recitationOnly()?[recitationMotionMode(recitationMotionSelect.value),recitationPauseSync.checked]:[$('includeCover').checked,coverOpeningMode()])]);}
     function syncRecitationFormat(){
       paintInsightVideo();
-      const wide=wideRecitation();
+      const wide=wideVideo();
       $('recitationFormatBox').hidden=!recitationOnly();
+      $('insightFormatBox').hidden=recitationOnly();
       $('videoDestinations').hidden=wide;
       for(const option of metadataPlatform.options){
         if(['facebook','tiktok','instagram'].includes(option.value))option.disabled=wide;
+        if(option.value==='unified')option.disabled=recitationOnly()||wideInsight();
       }
       if(wide)metadataPlatform.value='youtube';
       const {width,height}=exportProfile();
@@ -2694,6 +2706,12 @@
     }
     $('recitationFormat').addEventListener('change',()=>{
       if(exportBusy||batchBusy){$('recitationFormat').value=canvas.width>canvas.height?'wide':'vertical';return;}
+      syncRecitationFormat();drawFrame(0,.25,'both',1,1);updateSEO();
+    });
+    $('insightFormat').addEventListener('change',()=>{
+      if(exportBusy||batchBusy){$('insightFormat').value=canvas.width>canvas.height?'wide':'vertical';return;}
+      stopContentPreview();
+      if(previewAnimId){cancelAnimationFrame(previewAnimId);previewAnimId=null;testAnimBtn.textContent='▶ معاينة سريعة';}
       syncRecitationFormat();drawFrame(0,.25,'both',1,1);updateSEO();
     });
     // RECITATION-04: Quran metadata, Tanzil.info (C) 2008–2009, CC BY, v1.0.
@@ -2824,7 +2842,7 @@
       $('recitationMergeLink').style.display=only?'block':'none';
       $('xInsightPanel').style.display=only?'none':'';
       metadataPlatform.querySelector('option[value="x"]').disabled=only;
-      metadataPlatform.querySelector('option[value="unified"]').disabled=only;
+      metadataPlatform.querySelector('option[value="unified"]').disabled=only||wideInsight();
       if(only&&['x','unified'].includes(metadataPlatform.value))metadataPlatform.value='youtube';
       drawFrame(0,.25,'both',1,1);updateSEO();renderBatchQueue(getBatchItems());
       return true;
@@ -3417,8 +3435,9 @@
       if(withCover&&t.lead<coverOpeningTarget(openingMode)-1e-6)row('قُصّرت مقدمة الغلاف للحفاظ على حد المدة الحالي؛ اختر أول إطار عند الرفع.');
       if(direct)row('التسجيل العادي مع النهاية ≈ ‎'+durationLabel(t.totalDuration)+'‎');
       if(direct&&!wideRecitation()&&seconds<=60&&t.totalDuration>60)row('التسجيل العادي يتجاوز الدقيقة وقد يُحظر على Shorts مع مطالبة Content ID نشطة.');
-      if(!wideRecitation()&&band===2)row('يتجاوز دقيقة. قد يُحظر على YouTube Shorts عند وجود مطالبة Content ID نشطة.');
-      else if(!wideRecitation()&&band===1)row('قريب من الدقيقة. راجع المدة بعد التصدير.');
+      if(!wideVideo()&&band===2)row('يتجاوز دقيقة. قد يُحظر على YouTube Shorts عند وجود مطالبة Content ID نشطة.');
+      else if(!wideVideo()&&band===1)row('قريب من الدقيقة. راجع المدة بعد التصدير.');
+      if(wideInsight())row('فيديو عادي أفقي ليوتيوب؛ تحقق من حقوق النشر قبل الجدولة.');
     }
     async function buildRevealClock(audioCtx, url, decoded) {
       if (textAnimSelect.value !== 'reveal' || !energySyncToggle.checked || !url) return null;
@@ -4062,7 +4081,7 @@
       const refLabel = (job&&job.showVerseNumbers!==true?verseCounterLabel(label,timeline,row,job):label)+(episode?' · التلاوة '+episode:'');
       const key=JSON.stringify([W,H,only,displayAyah,display.numbered,only?'':insightText.value,(job?.size??ayahSizeSlider.value),insightSizeSlider.value,(job?.wave??waveToggle.checked),document.fonts.status]);
       if(!fitVideoTextLayout.cache || fitVideoTextLayout.cache.key!==key) {
-        const layout=fitVideoTextLayout(ctx,displayAyah,insightText.value.trim(),Number((job?.size??ayahSizeSlider.value))||54,Number(insightSizeSlider.value)||40,(job?.wave??waveToggle.checked),only,only&&W>H,display.numbered);
+        const layout=fitVideoTextLayout(ctx,displayAyah,insightText.value.trim(),Number((job?.size??ayahSizeSlider.value))||54,Number(insightSizeSlider.value)||40,(job?.wave??waveToggle.checked),only,W>H,display.numbered);
         if(only){layout.cardY=W>H?54:164;layout.totalCardH=W>H?972:1372;}
         fitVideoTextLayout.cache={key,value:layout};
       }
@@ -4498,44 +4517,46 @@
       if(recitationOnly()||!item||!ref||!item.hook)return null;
       const number=seriesNumbers()[ref.key]||null;
       const range=item.a1===item.a2?'الآية '+item.a1:'الآيات '+item.a1+' إلى '+item.a2;
-      return {key:ref.key,number,title:item.hook,reference:'سورة '+SURAHS[item.s-1][0]+'  •  '+range,
+      return {key:ref.key,number,wide:wideInsight(),title:item.hook,reference:'سورة '+SURAHS[item.s-1][0]+'  •  '+range,
         scene:NATURE_SCENES[((number||item.a1)-1)%NATURE_SCENES.length]};
     }
     function paintEpisodeCover(spec){
-      const card=document.createElement('canvas');card.width=1080;card.height=1920;
+      const card=document.createElement('canvas');const wide=spec.wide===true;
+      const W=wide?1920:1080,H=wide?1080:1920,cx=W/2;
+      card.width=W;card.height=H;
       const c=card.getContext('2d');
-      c.save();drawNatureScene(c,spec.scene,2,1080,1920);c.restore();
+      c.save();drawNatureScene(c,spec.scene,2,W,H);c.restore();
       const tones=['#305fa0','#244862','#007879','#643b82','#126447','#bc561d'];
       c.fillStyle=(tones[NATURE_SCENES.indexOf(spec.scene)]||'#234463')+'66';
-      c.fillRect(0,0,1080,1920);
-      const shade=c.createLinearGradient(0,0,0,1920);
+      c.fillRect(0,0,W,H);
+      const shade=c.createLinearGradient(0,0,0,H);
       for(const [p,a] of [[0,.08],[.23,.52],[.5,.88],[.72,.68],[1,.12]])shade.addColorStop(p,'rgba(4,13,29,'+a+')');
-      c.fillStyle=shade;c.fillRect(0,0,1080,1920);
+      c.fillStyle=shade;c.fillRect(0,0,W,H);
       const gold='#ffda79';
       c.direction='rtl';c.textAlign='center';c.textBaseline='middle';
-      function line(text,y,size,color,max=870){
-        c.font='700 '+size+'px "Cairo", sans-serif';c.fillStyle=color;c.fillText(text,540,y,max);
+      function line(text,y,size,color,max=wide?1600:870){
+        c.font='700 '+size+'px "Cairo", sans-serif';c.fillStyle=color;c.fillText(text,cx,y,max);
       }
-      let lines,size;
+      let lines,size;const titleW=wide?1500:820,titleH=wide?300:520;
       for(size=106;size>=36;size-=2){
         c.font='700 '+size+'px "Cairo", sans-serif';
-        lines=buildWrappedLines(c,spec.title,820).lines.map(l=>l.words.join(' '));
-        if(lines.length*size*1.55<=520&&lines.every(l=>c.measureText(l).width<=820))break;
+        lines=buildWrappedLines(c,spec.title,titleW).lines.map(l=>l.words.join(' '));
+        if(lines.length*size*1.55<=titleH&&lines.every(l=>c.measureText(l).width<=titleW))break;
       }
       size=Math.max(size,36);
       // Keep the brand, title, reference and episode number inside a centered square crop.
-      c.save();c.translate(540,465);c.strokeStyle=gold;c.lineWidth=4;
+      c.save();c.translate(cx,wide?145:465);c.strokeStyle=gold;c.lineWidth=4;
       for(let n=0;n<2;n++){c.rotate(Math.PI/4);c.strokeRect(-28,-28,56,56);}
       c.restore();
-      line('بصيرة آية',555,62,gold);
+      line('بصيرة آية',wide?235:555,62,gold);
       c.fillStyle=gold;
-      for(const x of [270,685])c.fillRect(x,554,125,3);
-      const step=Math.min(size*1.55,520/lines.length);
-      lines.forEach((l,i)=>line(l,905+(i-(lines.length-1)/2)*step,size,'#ffffff',820));
-      line(spec.reference,1270,53,gold);
+      for(const x of [cx-270,cx+145])c.fillRect(x,wide?234:554,125,3);
+      const step=Math.min(size*1.55,titleH/lines.length);
+      lines.forEach((l,i)=>line(l,(wide?505:905)+(i-(lines.length-1)/2)*step,size,'#ffffff',titleW));
+      line(spec.reference,wide?770:1270,53,gold);
       if(spec.number){
-        c.beginPath();c.roundRect(343,1350,394,104,52);c.fillStyle=gold;c.fill();
-        line((spec.recitation?'التلاوة ':'الحلقة ')+spec.number,1400,50,'#08182c',355);
+        c.beginPath();c.roundRect(cx-197,wide?850:1350,394,104,52);c.fillStyle=gold;c.fill();
+        line((spec.recitation?'التلاوة ':'الحلقة ')+spec.number,wide?900:1400,50,'#08182c',355);
       }
       return card;
     }
@@ -4553,7 +4574,7 @@
         if(!current())return;
         if(error||ai03ApprovalError())throw Error(error||'راجع اعتماد الحلقة.');
         const card=paintEpisodeCover(spec);
-        card.style.cssText='display:block;width:100%;max-width:230px;margin:10px auto;border-radius:14px';
+        card.style.cssText='display:block;width:100%;max-width:'+(spec.wide?'100%':'230px')+';margin:10px auto;border-radius:14px';
         card.setAttribute('aria-label',spec.title+' — '+spec.reference);
         target.replaceChildren(card);
         note.textContent=(spec.number?'':'أدخل رقم الحلقة أعلاه لإظهاره على الغلاف. ')+
@@ -4561,7 +4582,7 @@
         if(download){
           const blob=await new Promise(resolve=>card.toBlob(resolve,'image/png'));
           if(!blob||!current()||ai03ApprovalError())throw Error('أعد فتح الغلاف بعد التحقق من الحلقة.');
-          requestLocalDownload(blob,'basiirat-cover-'+(spec.number||spec.key.replaceAll(':','-'))+'.png');
+          requestLocalDownload(blob,'basiirat-cover-'+(spec.number||spec.key.replaceAll(':','-'))+(spec.wide?'-16x9':'')+'.png');
         }
       }catch(e){note.textContent=e.message;}
     }
@@ -4658,6 +4679,13 @@
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         await audioCtx.resume();
 
+        if(!recOnly&&profile.wide){
+          await document.fonts.ready;
+          const ref=selectedReference(),display=numberedAyahDisplay(ayahText.value.trim(),ref,null,verifiedText?.source==='fetched');
+          const layout=fitVideoTextLayout(ctx,display.text,insightText.value.trim(),Number(ayahSizeSlider.value)||54,Number(insightSizeSlider.value)||40,waveToggle.checked,false,true,display.numbered);
+          if(layout.a.size<36||layout.i.size<26||layout.totalCardH>972||layout.a.widest>layout.innerMaxW||layout.i.widest>layout.innerMaxW)
+            throw Error('النص لا يتسع بوضوح في العرض الأفقي الحالي؛ لم يُقص المحتوى. اختر العرض العمودي أو راجع أحجام الخط.');
+        }
         if(recOnly){
           await document.fonts.ready;
           const ref=selectedReference(),pages=activeVerseTimeline()?.rows.map(row=>numberedAyahDisplay(row.text,ref,row))||[numberedAyahDisplay(ayahText.value.trim(),ref)];
@@ -4703,7 +4731,7 @@
           activeRecitationEpisode=archiveItem.episodeNumber;
           refreshRecitationNumber();
         }
-        if(!recOnly && totalDuration>=59){
+        if(!recOnly && !profile.wide && totalDuration>=59){
           const refLabel='سورة '+SURAHS[archiveItem.s-1][0]+' ('+archiveItem.a1+(archiveItem.a2!==archiveItem.a1?'–'+archiveItem.a2:'')+')';
           const note=profile.platforms.includes('youtube')
             ? 'قد يُحظر المقطع على YouTube Shorts إذا تجاوز دقيقة وكانت عليه مطالبة Content ID نشطة.'
@@ -4915,13 +4943,13 @@
         if(profile.strictMp4&&!isMp4)throw Error('لم ينتج المتصفح ملف MP4 المطلوب.');
         const {s:sNum,a1,a2}=archiveItem;
         const tag = a2 > a1 ? `${a1}-${a2}` : `${a1}`;
-        const filename=recOnly?`basiirat-recitation-${sNum}-${tag}-${archiveItem.reciter}${profile.wide?'-16x9':''}.${ext}`:`basiirat-ayah-${sNum}-${tag}.${ext}`;
+        const filename=recOnly?`basiirat-recitation-${sNum}-${tag}-${archiveItem.reciter}${profile.wide?'-16x9':''}.${ext}`:`basiirat-ayah-${sNum}-${tag}${profile.wide?'-16x9':''}.${ext}`;
         const localCopy=recOnly?null:keepInsightVideo(outBlob,filename,archiveItem);
         try{archiveDownload(outBlob,filename,'video',profile.platforms,archiveItem);}
         finally{if(localCopy)await localCopy;}
 
         progressFill.style.width = '100%';
-        showStatus(renderStatus, '✅ تم إنشاء ملف واحد وطلب تنزيله للمنصات: '+profile.platforms.map(p=>recOnly&&p==='youtube'?'YouTube':PLATFORM_RULES[p].label).join('، ')+' — '+profile.width+'×'+profile.height+' '+ext.toUpperCase()+'. '+(preferredCodec(recorder.mimeType||'')?'الترميز H.264/AAC.':'تنبيه: الترميز المفضل H.264/AAC غير مؤكد؛ تحقق من قبول الملف في المنصة قبل النشر.')+' زمن التسجيل والتجهيز النهائي '+exportElapsed(recordingStarted)+'. اختر بيانات كل منصة بالأسفل.','ok');
+        showStatus(renderStatus, '✅ تم إنشاء ملف واحد وطلب تنزيله للمنصات: '+profile.platforms.map(p=>profile.wide&&p==='youtube'?'YouTube Video · 16:9':recOnly&&p==='youtube'?'YouTube':PLATFORM_RULES[p].label).join('، ')+' — '+profile.width+'×'+profile.height+' '+ext.toUpperCase()+'. '+(preferredCodec(recorder.mimeType||'')?'الترميز H.264/AAC.':'تنبيه: الترميز المفضل H.264/AAC غير مؤكد؛ تحقق من قبول الملف في المنصة قبل النشر.')+' زمن التسجيل والتجهيز النهائي '+exportElapsed(recordingStarted)+'. اختر بيانات كل منصة بالأسفل.','ok');
         return true;
       } catch (err) {
         showStatus(renderStatus, '⚠️ ' + err.message, 'err');return false;
@@ -5351,7 +5379,7 @@
       try{const p=JSON.parse(key);return Array.isArray(p)&&p.length===5&&p[0]===item.s&&p[1]===item.a1&&p[2]===item.a2;}catch{return false;}
     }
     function ai03CachedVideoAllowed(v){
-      const match=/^basiirat-ayah-(\d+)-(\d+)(?:-(\d+))?\.(mp4|webm)$/.exec(v.filename);
+      const match=/^basiirat-ayah-(\d+)-(\d+)(?:-(\d+))?(?:-16x9)?\.(mp4|webm)$/.exec(v.filename);
       if(!match)return false;
       const item={s:Number(match[1]),a1:Number(match[2]),a2:Number(match[3]||match[2])};
       const rows=ai03Read('approved'),drafts=ai03Read('drafts');
@@ -5771,7 +5799,7 @@
     for(const player of [audioPlayer,insightPlayer]){
       for(const ev of ['loadedmetadata','durationchange','emptied','error'])player.addEventListener(ev,refreshEstimate);
     }
-    for(const field of [pauseGapSlider,textAnimSelect,insightText,reciterSelect,surahSelect,ayahFrom,ayahTo,$('recitationFormat')]){
+    for(const field of [pauseGapSlider,textAnimSelect,insightText,reciterSelect,surahSelect,ayahFrom,ayahTo,$('recitationFormat'),$('insightFormat')]){
       for(const ev of ['input','change'])field.addEventListener(ev,()=>queueMicrotask(refreshEstimate));
     }
     window.addEventListener('load',refreshEstimate);
